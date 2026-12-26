@@ -1,10 +1,10 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse, FileResponse, Response
+from fastapi.responses import RedirectResponse, FileResponse, Response, JSONResponse
 from app.database import engine, Base, SessionLocal
 from app.auth import init_default_users
-from app.routes import auth_routes, movie_routes, series_routes, stream_routes, admin_routes, superadmin_routes
+from app.routes import auth_routes, movie_routes, series_routes, stream_routes, admin_routes, superadmin_routes, tv_api_routes
 
 import os
 import re
@@ -151,10 +151,11 @@ app.include_router(series_routes.router)
 app.include_router(stream_routes.router)
 app.include_router(admin_routes.router)
 app.include_router(superadmin_routes.router)
+app.include_router(tv_api_routes.router)
 
 # Custom exception handler for 401s on web requests
 @app.exception_handler(401)
 async def unauthorized_handler(request: Request, exc):
-    if request.headers.get("x-client") == "webos" or ("application/json" in request.headers.get("accept", "") and "text/html" not in request.headers.get("accept", "")):
+    if request.url.path.startswith("/api/") or request.headers.get("x-client") == "webos" or ("application/json" in request.headers.get("accept", "") and "text/html" not in request.headers.get("accept", "")):
         return JSONResponse({"status": "error", "detail": "Unauthorized"}, status_code=401)
     return RedirectResponse(url=f"/login?next={request.url.path}")
