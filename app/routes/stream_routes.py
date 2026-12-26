@@ -229,11 +229,53 @@ async def stream_raw(
 
     return await stream_gdrive_range(movie, request.headers.get("range"), db, is_head=(request.method == "HEAD"))
 
+def _build_ffmpeg_transmux_cmd(raw_url: str, ss: float = 0.0, compat: bool = False, acodec: str = "aac"):
+    """Build ffmpeg args for lossless video copy or H.264 TV-compat transcode + audio transcoding."""
+    cmd = ["ffmpeg", "-v", "error"]
+    if ss > 0.5:
+        cmd.extend(["-noaccurate_seek", "-ss", f"{ss:.2f}"])
+
+    cmd.extend([
+        "-probesize", "1M",
+        "-analyzeduration", "1M",
+        "-i", raw_url,
+    ])
+
+    if compat:
+        cmd.extend([
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-tune", "zerolatency",
+            "-pix_fmt", "yuv420p",
+            "-vf", "scale=w='min(1280,iw)':h=-2",
+            "-maxrate", "4000k",
+            "-bufsize", "8000k",
+            "-g", "48",
+        ])
+    else:
+        cmd.extend(["-c:v", "copy"])
+
+    if acodec == "ac3":
+        cmd.extend(["-c:a", "ac3", "-ac", "6", "-b:a", "448k"])
+    else:
+        cmd.extend(["-c:a", "aac", "-ac", "6", "-b:a", "384k"])
+
+    cmd.extend([
+        "-avoid_negative_ts", "make_zero",
+        "-f", "mp4",
+        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
+        "pipe:1"
+    ])
+    return cmd
+
+
 @router.get("/stream/transmux/{movie_id}")
 async def transmux_movie(
     movie_id: str,
     request: Request,
     ss: float = 0.0,
+    compat: bool = False,
+    acodec: str = "aac",
     db: Session = Depends(get_db),
     user: Optional[User] = Depends(get_current_user_optional)
 ):
@@ -275,23 +317,7 @@ async def transmux_movie(
     internal_port = os.environ.get("PORT", "8000")
     raw_url = f"http://127.0.0.1:{internal_port}/stream/raw/{movie.id}?token={auth_token}"
 
-    cmd = ["ffmpeg", "-v", "error"]
-    if ss > 0.5:
-        cmd.extend(["-noaccurate_seek", "-ss", f"{ss:.2f}"])
-
-    cmd.extend([
-        "-probesize", "1M",
-        "-analyzeduration", "1M",
-        "-i", raw_url,
-        "-c:v", "copy",
-        "-c:a", "aac",
-        "-ac", "6",
-        "-b:a", "384k",
-        "-avoid_negative_ts", "make_zero",
-        "-f", "mp4",
-        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-        "pipe:1"
-    ])
+    cmd = _build_ffmpeg_transmux_cmd(raw_url, ss=ss, compat=compat, acodec=acodec)
 
     try:
         proc = subprocess.Popen(
@@ -477,6 +503,8 @@ async def transmux_episode(
     episode_id: int,
     request: Request,
     ss: float = 0.0,
+    compat: bool = False,
+    acodec: str = "aac",
     db: Session = Depends(get_db),
     user: Optional[User] = Depends(get_current_user_optional)
 ):
@@ -498,23 +526,7 @@ async def transmux_episode(
     internal_port = os.environ.get("PORT", "8000")
     raw_url = f"http://127.0.0.1:{internal_port}/stream/episode/raw/{episode.id}?token={auth_token}"
 
-    cmd = ["ffmpeg", "-v", "error"]
-    if ss > 0.5:
-        cmd.extend(["-noaccurate_seek", "-ss", f"{ss:.2f}"])
-
-    cmd.extend([
-        "-probesize", "1M",
-        "-analyzeduration", "1M",
-        "-i", raw_url,
-        "-c:v", "copy",
-        "-c:a", "aac",
-        "-ac", "6",
-        "-b:a", "384k",
-        "-avoid_negative_ts", "make_zero",
-        "-f", "mp4",
-        "-movflags", "frag_keyframe+empty_moov+default_base_moof",
-        "pipe:1"
-    ])
+    cmd = _build_ffmpeg_transmux_cmd(raw_url, ss=ss, compat=compat, acodec=acodec)
 
     try:
         proc = subprocess.Popen(

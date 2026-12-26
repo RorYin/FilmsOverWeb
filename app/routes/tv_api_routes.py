@@ -514,6 +514,8 @@ async def tv_stream_movie(
     direct_url = _build_direct_stream_url(movie.gdrive_file_id, movie.file_name, db)
     raw_url = f"{base_url}/stream/raw/{movie.id}?token={quote(user_token)}"
     transmux_url = f"{base_url}/stream/transmux/{movie.id}?token={quote(user_token)}"
+    compat_url = f"{base_url}/stream/transmux/{movie.id}?compat=1&token={quote(user_token)}"
+    transmux_ac3_url = f"{base_url}/stream/transmux/{movie.id}?acodec=ac3&token={quote(user_token)}"
 
     quality_versions = get_quality_versions(movie, db)
     return {
@@ -532,6 +534,8 @@ async def tv_stream_movie(
         "direct_url": direct_url or raw_url,
         "raw_url": raw_url,
         "transmux_url": transmux_url,
+        "compat_url": compat_url,
+        "transmux_ac3_url": transmux_ac3_url,
         "quality_versions": quality_versions,
     }
 
@@ -581,6 +585,8 @@ async def tv_stream_episode(
     direct_url = _build_direct_stream_url(episode.gdrive_file_id, episode.file_name, db)
     raw_url = f"{base_url}/stream/episode/raw/{episode.id}?token={quote(user_token)}"
     transmux_url = f"{base_url}/stream/transmux/episode/{episode.id}?token={quote(user_token)}"
+    compat_url = f"{base_url}/stream/transmux/episode/{episode.id}?compat=1&token={quote(user_token)}"
+    transmux_ac3_url = f"{base_url}/stream/transmux/episode/{episode.id}?acodec=ac3&token={quote(user_token)}"
 
     return {
         "status": "success",
@@ -599,6 +605,8 @@ async def tv_stream_episode(
         "direct_url": direct_url or raw_url,
         "raw_url": raw_url,
         "transmux_url": transmux_url,
+        "compat_url": compat_url,
+        "transmux_ac3_url": transmux_ac3_url,
         "next_episode": next_ep,
         "prev_episode": prev_ep,
     }
