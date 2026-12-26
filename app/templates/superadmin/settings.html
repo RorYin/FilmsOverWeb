@@ -65,7 +65,35 @@
         </form>
     </div>
 
-    <form method="POST" action="/superadmin/settings/save" class="space-y-8">
+    <!-- Backup & Restore System Settings (JSON) -->
+    <div class="bg-brand-surface/60 border border-brand-border px-4 sm:px-5 py-3.5 rounded-xl space-y-3">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-slate-300">
+                <span class="font-bold text-white">Backup &amp; Restore Configuration (JSON):</span>
+                <span class="text-slate-400 ml-1">Export all settings to a JSON file or import a saved JSON to fill the form below before saving.</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button type="button" onclick="exportSettingsJson()" class="flex-1 sm:flex-none justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer">
+                    <i data-lucide="download" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Export JSON</span>
+                </button>
+                <label for="import-settings-file" class="flex-1 sm:flex-none justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Import JSON</span>
+                </label>
+                <input type="file" id="import-settings-file" accept=".json,application/json" class="hidden" onchange="importSettingsJson(event)">
+            </div>
+        </div>
+        <div id="settings-json-status" class="hidden rounded-lg px-3.5 py-2.5 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span id="settings-json-status-msg"></span>
+            <button type="button" id="settings-json-quick-save" onclick="document.getElementById('system-settings-form').requestSubmit()" class="hidden w-full sm:w-auto justify-center bg-amber-500 hover:bg-amber-400 text-black font-extrabold px-3.5 py-1.5 rounded-lg text-xs flex items-center space-x-1.5 transition cursor-pointer shrink-0">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span>Save Imported Settings</span>
+            </button>
+        </div>
+    </div>
+
+    <form id="system-settings-form" method="POST" action="/superadmin/settings/save" class="space-y-8">
 
         <!-- 1. TMDB Settings -->
         <div class="bg-brand-surface border border-brand-border rounded-2xl p-4 sm:p-6 shadow-xl space-y-4">
@@ -314,4 +342,129 @@
     </div>
 
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const SETTING_KEYS = [
+        'tmdb_api_key',
+        'google_api_key',
+        'google_service_account_json',
+        'cloudflare_worker_url',
+        'cloudflare_mail_worker_url',
+        'cloudflare_mail_worker_secret',
+        'resend_api_key',
+        'resend_from_email',
+        'smtp_user',
+        'smtp_password',
+        'smtp_host',
+        'smtp_port',
+        'smtp_use_ssl'
+    ];
+
+    function showJsonStatus(message, isError = false, showQuickSave = false) {
+        const box = document.getElementById('settings-json-status');
+        const msgEl = document.getElementById('settings-json-status-msg');
+        const saveBtn = document.getElementById('settings-json-quick-save');
+        if (!box || !msgEl) return;
+
+        box.classList.remove('hidden', 'bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300', 'bg-rose-500/10', 'border-rose-500/30', 'text-rose-300');
+        box.classList.add('border');
+        if (isError) {
+            box.classList.add('bg-rose-500/10', 'border-rose-500/30', 'text-rose-300');
+        } else {
+            box.classList.add('bg-emerald-500/10', 'border-emerald-500/30', 'text-emerald-300');
+        }
+        msgEl.textContent = message;
+
+        if (saveBtn) {
+            if (showQuickSave) saveBtn.classList.remove('hidden');
+            else saveBtn.classList.add('hidden');
+        }
+    }
+
+    function exportSettingsJson() {
+        const form = document.getElementById('system-settings-form');
+        if (!form) return;
+
+        const payload = {};
+        SETTING_KEYS.forEach((key) => {
+            const field = form.elements.namedItem(key);
+            if (!field) return;
+            if (field.type === 'checkbox') {
+                payload[key] = Boolean(field.checked);
+            } else {
+                payload[key] = field.value || '';
+            }
+        });
+
+        const jsonStr = JSON.stringify(payload, null, 2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const dateTag = new Date().toISOString().slice(0, 10);
+
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `filmsoverweb-settings-${dateTag}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+
+        showJsonStatus('Settings exported to JSON file.', false, false);
+    }
+
+    function importSettingsJson(event) {
+        const file = event?.target?.files?.[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+            try {
+                const parsed = JSON.parse(e.target.result);
+                const source = (parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object')
+                    ? parsed.settings
+                    : parsed;
+
+                if (!source || typeof source !== 'object' || Array.isArray(source)) {
+                    throw new Error('JSON must contain a settings object.');
+                }
+
+                const form = document.getElementById('system-settings-form');
+                let updatedCount = 0;
+
+                SETTING_KEYS.forEach((key) => {
+                    if (!(key in source)) return;
+                    const field = form.elements.namedItem(key);
+                    if (!field) return;
+
+                    const val = source[key];
+                    if (field.type === 'checkbox') {
+                        field.checked = (val === true || val === 'true' || val === 'on' || val === '1' || val === 1);
+                    } else if (key === 'google_service_account_json' && val && typeof val === 'object') {
+                        field.value = JSON.stringify(val);
+                    } else {
+                        field.value = val !== null && val !== undefined ? String(val) : '';
+                    }
+                    updatedCount++;
+                });
+
+                if (updatedCount === 0) {
+                    showJsonStatus('No recognized FilmsOverWeb settings keys found in this JSON file.', true, false);
+                } else {
+                    showJsonStatus(`Imported ${updatedCount} setting(s) from "${file.name}". Review the fields below and click Save to apply.`, false, true);
+                }
+            } catch (err) {
+                showJsonStatus(`Failed to import JSON: ${err.message}`, true, false);
+            } finally {
+                event.target.value = '';
+            }
+        };
+        reader.onerror = function () {
+            showJsonStatus('Could not read the selected file.', true, false);
+            event.target.value = '';
+        };
+        reader.readAsText(file);
+    }
+</script>
 {% endblock %}

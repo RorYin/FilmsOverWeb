@@ -587,6 +587,31 @@
                 moviPlayer.muted = !moviPlayer.muted;
             }
         });
+
+        // Silent background Render.com keep-alive POST while video is playing
+        try {
+            const RENDER_KEEPALIVE_INTERVAL_MS = 14 * 60 * 1000; // Beat Render's 15-min idle sleep
+            let lastRenderKeepAliveAt = Date.now();
+
+            function pingRenderKeepAlive() {
+                try {
+                    if (!moviPlayer || moviPlayer.paused || moviPlayer.ended) return;
+                    const now = Date.now();
+                    if (now - lastRenderKeepAliveAt < RENDER_KEEPALIVE_INTERVAL_MS) return;
+                    lastRenderKeepAliveAt = now;
+                    fetch('/ping', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ keepalive: true, t: now }),
+                        keepalive: true
+                    }).catch(() => {});
+                } catch (e) {}
+            }
+
+            const renderKeepAliveChecker = setInterval(pingRenderKeepAlive, 30000);
+            moviPlayer.addEventListener('playing', pingRenderKeepAlive);
+            window.addEventListener('beforeunload', () => clearInterval(renderKeepAliveChecker));
+        } catch (e) {}
     });
 </script>
 {% endblock %}

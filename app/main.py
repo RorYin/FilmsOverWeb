@@ -134,9 +134,9 @@ app.mount("/static", StaticFiles(directory="app/static"), name="static")
 async def favicon():
     return FileResponse("app/static/img/favicon.ico")
 
-# Health check endpoints for Render, cloud port scanners, and container probes
-@app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
-@app.api_route("/ping", methods=["GET", "HEAD"], include_in_schema=False)
+# Health check endpoints for Render, cloud port scanners, container probes, and player keep-alive
+@app.api_route("/health", methods=["GET", "HEAD", "POST"], include_in_schema=False)
+@app.api_route("/ping", methods=["GET", "HEAD", "POST"], include_in_schema=False)
 async def health_check():
     return Response(content="ok", media_type="text/plain", status_code=200)
 
