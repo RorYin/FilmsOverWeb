@@ -97,7 +97,7 @@
                     <img src="{{ movie.poster_path }}" alt="{{ movie.title }}" class="w-full h-full object-cover">
                     
                     {% if movie.rating > 0 %}
-                    <div class="absolute top-3 right-3 glass-pill bg-black/75 text-amber-400 font-extrabold text-xs sm:text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1 shadow-lg">
+                    <div class="absolute top-3 right-3 poster-rating-badge font-extrabold text-xs sm:text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1">
                         <i data-lucide="star" class="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current"></i>
                         <span>{{ movie.rating }}</span>
                     </div>
