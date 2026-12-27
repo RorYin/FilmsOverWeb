@@ -2077,6 +2077,70 @@ class TestFilmsOverWeb(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_28_watch_progress_pause_and_close_only(self):
+        """
+        Verify watch.html and watch_episode.html do NOT poll /progress every 8 seconds during playback,
+        and only report progress on pause, video end, visibilitychange (hidden), pagehide, or beforeunload.
+        """
+        from app.models import Movie, Episode, Series
+
+        db = SessionLocal()
+        movie = db.query(Movie).first()
+        self.assertIsNotNone(movie)
+        mid = movie.id
+
+        series = Series(title="Progress Test Series", year=2025)
+        db.add(series)
+        db.commit()
+        db.refresh(series)
+        ep = Episode(
+            series_id=series.id,
+            season_number=1,
+            episode_number=1,
+            title="Ep 1",
+            gdrive_file_id="ep_prog_test_fid",
+            file_name="Series.S01E01.mp4"
+        )
+        db.add(ep)
+        db.commit()
+        db.refresh(ep)
+        eid = ep.id
+        sid = series.id
+        db.close()
+
+        try:
+            guest_client = TestClient(app)
+            guest_client.post("/login", data={"email": "guest@filmsoverweb.com", "password": "guest@123", "next": "/"})
+
+            movie_watch = guest_client.get(f"/watch/{mid}?select=explicit")
+            self.assertEqual(movie_watch.status_code, 200)
+            self.assertNotIn("Math.abs(cur - lastReportTime) >= 8", movie_watch.text)
+            self.assertIn("reportMovieProgress", movie_watch.text)
+            self.assertIn("addEventListener('pause'", movie_watch.text)
+            self.assertIn("addEventListener('pagehide'", movie_watch.text)
+            self.assertIn("addEventListener('beforeunload'", movie_watch.text)
+            self.assertIn("visibilitychange", movie_watch.text)
+            self.assertIn("keepalive: useKeepalive", movie_watch.text)
+
+            ep_watch = guest_client.get(f"/watch/episode/{eid}")
+            self.assertEqual(ep_watch.status_code, 200)
+            self.assertNotIn("Math.abs(cur - lastReportTime) >= 8", ep_watch.text)
+            self.assertIn("reportEpisodeProgress", ep_watch.text)
+            self.assertIn("addEventListener('pause'", ep_watch.text)
+            self.assertIn("addEventListener('pagehide'", ep_watch.text)
+            self.assertIn("addEventListener('beforeunload'", ep_watch.text)
+            self.assertIn("visibilitychange", ep_watch.text)
+        finally:
+            db = SessionLocal()
+            e_del = db.query(Episode).filter(Episode.id == eid).first()
+            if e_del:
+                db.delete(e_del)
+            s_del = db.query(Series).filter(Series.id == sid).first()
+            if s_del:
+                db.delete(s_del)
+            db.commit()
+            db.close()
+
 if __name__ == "__main__":
     unittest.main()
 

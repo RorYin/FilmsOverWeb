@@ -240,30 +240,33 @@
             }, { once: true });
         }
 
-        // Progress reporting (every 8 seconds and on pause)
-        let lastReportTime = 0;
-        moviPlayer.addEventListener('timeupdate', () => {
-            const cur = moviPlayer.currentTime || 0;
-            const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
-            if (Math.abs(cur - lastReportTime) >= 8) {
-                lastReportTime = cur;
+        // Progress reporting (only on pause, video end, or closing/leaving page — avoids frequent KV writes)
+        let lastSavedPos = -1;
+        function reportMovieProgress(useKeepalive = false, forceEnd = false) {
+            try {
+                const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
+                const cur = forceEnd ? (moviPlayer.duration || dur || moviPlayer.currentTime || 0) : (moviPlayer.currentTime || 0);
+                if (dur <= 0 || cur <= 0) return;
+                if (!forceEnd && Math.abs(cur - lastSavedPos) < 1) return;
+                lastSavedPos = cur;
                 fetch(`/api/movies/${currentMovieId}/progress`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ position: cur, duration: dur })
-                }).catch(e => {});
+                    body: JSON.stringify({ position: cur, duration: dur }),
+                    keepalive: useKeepalive
+                }).catch(() => {});
+            } catch (e) {}
+        }
+
+        moviPlayer.addEventListener('pause', () => reportMovieProgress(false));
+        moviPlayer.addEventListener('ended', () => reportMovieProgress(true, true));
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                reportMovieProgress(true);
             }
         });
-
-        moviPlayer.addEventListener('pause', () => {
-            const cur = moviPlayer.currentTime || 0;
-            const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
-            fetch(`/api/movies/${currentMovieId}/progress`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ position: cur, duration: dur })
-            }).catch(e => {});
-        });
+        window.addEventListener('pagehide', () => reportMovieProgress(true));
+        window.addEventListener('beforeunload', () => reportMovieProgress(true));
 
         // Subtitle Centering Fix on Size Changes
         try {

@@ -271,22 +271,29 @@
             }, { once: true });
         }
 
-        // Progress reporting (every 8 seconds and on pause)
-        let lastReportTime = 0;
+        // Next Episode Banner check + Progress reporting (only on pause, end, or closing/leaving page)
         let nextBannerShown = false;
+        let lastSavedEpPos = -1;
+
+        function reportEpisodeProgress(useKeepalive = false, forceEnd = false) {
+            try {
+                const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
+                const cur = forceEnd ? (moviPlayer.duration || dur || moviPlayer.currentTime || 0) : (moviPlayer.currentTime || 0);
+                if (dur <= 0 || cur <= 0) return;
+                if (!forceEnd && Math.abs(cur - lastSavedEpPos) < 1) return;
+                lastSavedEpPos = cur;
+                fetch(`/api/episodes/${episodeId}/progress`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ position: cur, duration: dur }),
+                    keepalive: useKeepalive
+                }).catch(() => {});
+            } catch (e) {}
+        }
 
         moviPlayer.addEventListener('timeupdate', () => {
             const cur = moviPlayer.currentTime || 0;
             const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
-
-            if (Math.abs(cur - lastReportTime) >= 8) {
-                lastReportTime = cur;
-                fetch(`/api/episodes/${episodeId}/progress`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ position: cur, duration: dur })
-                }).catch(e => {});
-            }
 
             // Show Next Episode banner in final 25 seconds
             if (dur > 60 && (dur - cur) <= 25 && nextEpisodeUrl && !nextBannerShown) {
@@ -295,15 +302,14 @@
             }
         });
 
-        moviPlayer.addEventListener('pause', () => {
-            const cur = moviPlayer.currentTime || 0;
-            const dur = totalDuration > 0 ? totalDuration : (moviPlayer.duration || 0);
-            fetch(`/api/episodes/${episodeId}/progress`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ position: cur, duration: dur })
-            }).catch(e => {});
+        moviPlayer.addEventListener('pause', () => reportEpisodeProgress(false));
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') {
+                reportEpisodeProgress(true);
+            }
         });
+        window.addEventListener('pagehide', () => reportEpisodeProgress(true));
+        window.addEventListener('beforeunload', () => reportEpisodeProgress(true));
 
         // Subtitle Centering Fix on Size Changes
         try {
@@ -527,11 +533,7 @@
 
         // Auto transition on video end
         moviPlayer.addEventListener('ended', () => {
-            fetch(`/api/episodes/${episodeId}/progress`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ position: moviPlayer.duration || 0, duration: moviPlayer.duration || 0 })
-            }).catch(e => {});
+            reportEpisodeProgress(true, true);
 
             if (nextEpisodeUrl) {
                 window.location.href = nextEpisodeUrl;
