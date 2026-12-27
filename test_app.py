@@ -2034,6 +2034,34 @@ class TestFilmsOverWeb(unittest.TestCase):
             self.assertEqual(revert_res.status_code, 302)
             home_reverted_html = guest_client.get("/").text
             self.assertIn(">Recently Added Movies<", home_reverted_html)
+
+            # 5. Guest personal view toggle: switches ONLY that guest's browser view, without touching DB or other users
+            self.assertIn('action="/movies/view-sort"', home_reverted_html)
+            self.assertIn('action="/movies/view-sort"', guest_movies_html)
+
+            guest_toggle = guest_client.post("/movies/view-sort", data={"mode": "release_date", "redirect_to": "/"}, follow_redirects=False)
+            self.assertEqual(guest_toggle.status_code, 302)
+            self.assertEqual(guest_toggle.cookies.get("fow_movie_sort"), "release_date")
+
+            # That guest sees release_date view on / and /movies
+            guest_personal_home = guest_client.get("/").text
+            self.assertIn(">Movies by Release Date<", guest_personal_home)
+            guest_personal_movies = guest_client.get("/movies", headers={"x-client": "webos"}).json()
+            guest_personal_ids = [m["id"] for m in guest_personal_movies["movies"]]
+            self.assertLess(guest_personal_ids.index(new_rel_id), guest_personal_ids.index(old_rel_id))
+
+            # Other users and DB remain on recently_added!
+            other_home = reg_admin_client.get("/").text
+            self.assertIn(">Recently Added Movies<", other_home)
+            db = SessionLocal()
+            mode_row_after_guest = db.query(SystemSetting).filter(SystemSetting.key == "movie_sort_mode").first()
+            self.assertEqual(mode_row_after_guest.value, "recently_added")
+            db.close()
+
+            # Guest can toggle back to recently_added
+            guest_toggle_back = guest_client.post("/movies/view-sort", data={"mode": "recently_added", "redirect_to": "/"}, follow_redirects=False)
+            self.assertEqual(guest_toggle_back.status_code, 302)
+            self.assertIn(">Recently Added Movies<", guest_client.get("/").text)
         finally:
             db = SessionLocal()
             for mid_del in (old_rel_id, new_rel_id):

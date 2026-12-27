@@ -419,6 +419,8 @@ async def set_global_movie_sort_mode(
     safe_target = "/movies"
     if redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"):
         safe_target = redirect_to
-    return RedirectResponse(url=safe_target, status_code=status.HTTP_302_FOUND)
+    resp = RedirectResponse(url=safe_target, status_code=status.HTTP_302_FOUND)
+    resp.delete_cookie("fow_movie_sort")
+    return resp
 
 

@@ -1,5 +1,5 @@
 from __future__ import annotations
-from fastapi import APIRouter, Request, Depends, HTTPException, Query
+from fastapi import APIRouter, Request, Depends, HTTPException, Query, Form, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from typing import Optional, Dict, Any, List, Tuple
@@ -312,9 +312,11 @@ async def home_library(
                 "position_seconds": cw.position_seconds
             })
 
-    # Home Movie Rail (Recently Added by default, or Release Date if SuperAdmin set global release-date order)
+    # Home Movie Rail (user personal view cookie if set, otherwise global DB movie_sort_mode)
     movie_sort_mode = get_global_movie_sort_mode(db)
-    ordered_movies = sort_movies_list(db.query(Movie).all(), movie_sort_mode)
+    cookie_sort = request.cookies.get("fow_movie_sort", "").strip()
+    view_sort_mode = cookie_sort if cookie_sort in ("release_date", "recently_added") else movie_sort_mode
+    ordered_movies = sort_movies_list(db.query(Movie).all(), view_sort_mode)
     all_recent = deduplicate_movies(ordered_movies)
     recently_added = all_recent[:15]
 
@@ -394,9 +396,39 @@ async def home_library(
             "continue_watching": continue_watching,
             "recently_added": recently_added,
             "recent_series": recent_series,
-            "movie_sort_mode": movie_sort_mode
+            "movie_sort_mode": movie_sort_mode,
+            "view_sort_mode": view_sort_mode
         }
     )
+
+@router.post("/movies/view-sort")
+async def set_personal_movie_view_sort(
+    mode: str = Form(...),
+    redirect_to: str = Form("/"),
+    user: User = Depends(get_current_user)
+):
+    """
+    Allows any logged-in user (guest, admin, superadmin) to switch their own
+    browser view between 'recently_added' and 'release_date' without modifying
+    the database or affecting other users.
+    """
+    if getattr(user, "is_shared", False):
+        raise HTTPException(status_code=403, detail="Not available for shared links.")
+
+    clean_mode = "release_date" if (mode or "").strip() == "release_date" else "recently_added"
+    safe_target = "/"
+    if redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"):
+        safe_target = redirect_to
+
+    resp = RedirectResponse(url=safe_target, status_code=status.HTTP_302_FOUND)
+    resp.set_cookie(
+        key="fow_movie_sort",
+        value=clean_mode,
+        max_age=30 * 24 * 3600,
+        httponly=False,
+        samesite="lax",
+    )
+    return resp
 
 @router.get("/movies", response_class=HTMLResponse)
 async def browse_movies(
@@ -409,8 +441,13 @@ async def browse_movies(
     user: User = Depends(get_current_user)
 ):
     movie_sort_mode = get_global_movie_sort_mode(db)
-    default_sort = "release_date" if movie_sort_mode == "release_date" else "newest"
+    cookie_sort = request.cookies.get("fow_movie_sort", "").strip()
+    user_default_mode = cookie_sort if cookie_sort in ("release_date", "recently_added") else movie_sort_mode
+    default_sort = "release_date" if user_default_mode == "release_date" else "newest"
     effective_sort = sort.strip() if (sort and sort.strip()) else default_sort
+    view_sort_mode = "release_date" if effective_sort in ("release_date", "year") else (
+        "recently_added" if effective_sort == "newest" else user_default_mode
+    )
 
     all_movies = db.query(Movie).all()
     filtered = list(all_movies)
@@ -470,6 +507,7 @@ async def browse_movies(
             "selected_codec": codec or "",
             "selected_sort": effective_sort,
             "movie_sort_mode": movie_sort_mode,
+            "view_sort_mode": view_sort_mode,
             "all_genres": sorted(list(genres_set))
         }
     )
