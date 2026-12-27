@@ -169,6 +169,14 @@
                         <span>Open in Google Drive</span>
                     </a>
                     {% endif %}
+
+                    {# Admin Fix TMDB Match / Manual Edit Button (Poster Column) - Admin & SuperAdmin Only #}
+                    {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
+                    <button type="button" onclick="openAdminMovieModal()" class="w-full bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-brand-blue/40 hover:border-brand-blue py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Fix wrong TMDB match or enter poster and details manually">
+                        <i data-lucide="sliders-horizontal" class="w-4 h-4 text-brand-blue"></i>
+                        <span>Fix Match / Edit Info</span>
+                    </button>
+                    {% endif %}
                 </div>
             </div>
 
@@ -240,6 +248,14 @@
                             <button type="button" onclick="openSuperAdminShareModal()" class="inline-flex items-center space-x-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-md transition transform hover:scale-105 cursor-pointer" title="Generate 48h single-use PIN share link">
                                 <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i>
                                 <span>Share</span>
+                            </button>
+                            {% endif %}
+
+                            {# Admin Fix Match / Edit Info Button (Header Next to Play) - Admin & SuperAdmin Only #}
+                            {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
+                            <button type="button" onclick="openAdminMovieModal()" class="inline-flex items-center space-x-2 bg-brand-blue/20 hover:bg-brand-blue/30 text-sky-300 border border-brand-blue/50 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-md transition transform hover:scale-105 cursor-pointer" title="Fix wrong TMDB match or enter poster and details manually">
+                                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-brand-blue"></i>
+                                <span>Edit Info</span>
                             </button>
                             {% endif %}
                         </div>
@@ -400,6 +416,279 @@
 
     </div>
 </div>
+
+{# Admin Fix TMDB Match & Manual Edit Modal (Admin & SuperAdmin Only) #}
+{% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
+<style>
+    .fow-admin-modal-card {
+        background-color: #12151c;
+        border: 1px solid #232a36;
+        border-radius: 1rem;
+        width: 100%;
+        max-width: 52rem;
+        max-height: 90vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.75);
+    }
+    .fow-admin-modal-body {
+        overflow-y: auto;
+        padding: 1.25rem 1.5rem;
+        flex: 1 1 auto;
+    }
+    .fow-admin-tab-btn {
+        padding: 0.55rem 1rem;
+        border-radius: 0.65rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        cursor: pointer;
+        border: 1px solid #272f3d;
+        background-color: #161b25;
+        color: #94a3b8;
+        transition: all 0.15s ease;
+    }
+    .fow-admin-tab-btn.active {
+        background-color: rgba(0, 168, 225, 0.18);
+        border-color: rgba(0, 168, 225, 0.65);
+        color: #7dd3fc;
+    }
+    .fow-admin-input {
+        width: 100%;
+        background-color: #0e1118;
+        border: 1px solid #272f3d;
+        border-radius: 0.65rem;
+        padding: 0.55rem 0.75rem;
+        font-size: 0.8125rem;
+        color: #f1f5f9;
+        outline: none;
+    }
+    .fow-admin-input:focus {
+        border-color: #00a8e1;
+    }
+    .fow-admin-result-card {
+        display: flex;
+        gap: 0.875rem;
+        padding: 0.75rem;
+        border-radius: 0.85rem;
+        background-color: #161b25;
+        border: 1px solid #232a36;
+        align-items: flex-start;
+    }
+    .fow-admin-result-card.is-current {
+        border-color: rgba(229, 160, 13, 0.7);
+        background-color: rgba(229, 160, 13, 0.08);
+    }
+    .fow-admin-result-poster {
+        width: 4.25rem;
+        height: 6.375rem;
+        object-fit: cover;
+        border-radius: 0.5rem;
+        flex: none;
+        background-color: #0b0c0e;
+        border: 1px solid #272f3d;
+    }
+    .fow-admin-results-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+        max-height: 22rem;
+        overflow-y: auto;
+        padding-right: 0.25rem;
+    }
+    .fow-admin-manual-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.85rem;
+    }
+    @media (min-width: 640px) {
+        .fow-admin-manual-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .fow-admin-span-2 {
+            grid-column: span 2 / span 2;
+        }
+    }
+</style>
+
+<div id="admin-movie-modal" class="fow-modal-overlay fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden items-center justify-center p-3 sm:p-4" style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 99999 !important; background-color: rgba(0, 0, 0, 0.85) !important;">
+    <div class="fow-admin-modal-card relative m-auto">
+        <!-- Modal Header -->
+        <div class="px-5 py-4 border-b border-brand-border flex items-start justify-between gap-3" style="border-bottom: 1px solid #232a36;">
+            <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="text-base sm:text-lg font-black text-white">Fix Movie Match &amp; Details</h3>
+                    <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-brand-blue/20 text-sky-300 border border-brand-blue/40">Admin Only</span>
+                    {% if movie.tmdb_id %}
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">TMDB ID: {{ movie.tmdb_id }}</span>
+                    {% else %}
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">No TMDB ID</span>
+                    {% endif %}
+                </div>
+                <p class="text-[11px] text-slate-400 font-mono truncate mt-1" title="{{ movie.file_name }}">File: {{ movie.file_name }}</p>
+            </div>
+            <button type="button" onclick="closeAdminMovieModal()" class="text-slate-400 hover:text-white transition p-1 cursor-pointer" aria-label="Close">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <!-- Tabs Bar -->
+        <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2" style="background-color: #0e1118; border-bottom: 1px solid #232a36;">
+            <div class="flex items-center gap-2">
+                <button type="button" id="admin-tab-btn-tmdb" onclick="switchAdminMovieTab('tmdb')" class="fow-admin-tab-btn active flex items-center space-x-1.5">
+                    <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                    <span>Select TMDB Match</span>
+                </button>
+                <button type="button" id="admin-tab-btn-manual" onclick="switchAdminMovieTab('manual')" class="fow-admin-tab-btn flex items-center space-x-1.5">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                    <span>Manual Entry (Not in TMDB)</span>
+                </button>
+            </div>
+            {% if quality_versions and quality_versions|length > 1 %}
+            <label class="flex items-center space-x-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="admin-apply-versions-checkbox" class="rounded">
+                <span>Also update {{ quality_versions|length - 1 }} other quality version(s)</span>
+            </label>
+            {% endif %}
+        </div>
+
+        <!-- Modal Body -->
+        <div class="fow-admin-modal-body space-y-4">
+            <!-- Status / Error Banner -->
+            <div id="admin-modal-alert" class="hidden rounded-xl p-3 text-xs"></div>
+
+            <!-- TAB 1: TMDB Search & Select -->
+            <div id="admin-tab-tmdb" class="space-y-4">
+                <form onsubmit="event.preventDefault(); searchAdminTmdb();" class="flex flex-col sm:flex-row gap-2">
+                    <div class="flex-1 min-w-0">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Movie Title</label>
+                        <input type="text" id="admin-tmdb-query" class="fow-admin-input" placeholder="Search TMDB by movie name...">
+                    </div>
+                    <div style="width: 6.5rem;" class="shrink-0">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Year (Opt.)</label>
+                        <input type="text" id="admin-tmdb-year" class="fow-admin-input" placeholder="e.g. 2023" value="{{ movie.year or '' }}">
+                    </div>
+                    <div class="flex items-end">
+                        <button type="submit" id="admin-tmdb-search-btn" class="w-full sm:w-auto bg-brand-blue hover:bg-sky-400 text-black font-extrabold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer flex items-center justify-center space-x-1.5">
+                            <i data-lucide="search" class="w-3.5 h-3.5"></i>
+                            <span>Search TMDB</span>
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Direct TMDB Movie ID Box -->
+                <div class="p-3 rounded-xl flex flex-col sm:flex-row sm:items-end gap-2" style="background-color: #0e1118; border: 1px solid #232a36;">
+                    <div class="flex-1 min-w-0">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Or Enter TMDB Movie ID Directly</label>
+                        <input type="text" id="admin-tmdb-direct-id" class="fow-admin-input" placeholder="e.g. 27205 (from themoviedb.org/movie/27205)">
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button type="button" onclick="previewDirectTmdbId()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs px-3 py-2.5 rounded-xl transition cursor-pointer">
+                            Preview Poster &amp; Details
+                        </button>
+                        <button type="button" onclick="applyTmdbMovieId(document.getElementById('admin-tmdb-direct-id').value)" class="bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs px-3.5 py-2.5 rounded-xl transition cursor-pointer">
+                            Apply ID
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Results List -->
+                <div id="admin-tmdb-loading" class="hidden py-8 text-center text-xs text-slate-400">
+                    Searching TMDB catalog...
+                </div>
+                <div id="admin-tmdb-results" class="fow-admin-results-list"></div>
+            </div>
+
+            <!-- TAB 2: Manual Entry -->
+            <form id="admin-tab-manual" class="hidden space-y-4" onsubmit="event.preventDefault(); saveManualMovieDetails();">
+                <div class="fow-admin-manual-grid">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Movie Title *</label>
+                        <input type="text" id="manual-title" required class="fow-admin-input" value="{{ movie.title }}">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Release Year</label>
+                        <input type="text" id="manual-year" class="fow-admin-input" placeholder="e.g. 2024" value="{{ movie.year or '' }}">
+                    </div>
+
+                    <div class="fow-admin-span-2 flex flex-col sm:flex-row gap-3 items-start">
+                        <img id="manual-poster-preview" src="{{ movie.poster_path or '/static/img/poster-placeholder.png' }}" alt="Poster Preview" class="fow-admin-result-poster" onerror="this.src='/static/img/poster-placeholder.png'">
+                        <div class="flex-1 w-full space-y-2.5">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Poster Image URL</label>
+                                <input type="text" id="manual-poster-url" class="fow-admin-input" placeholder="https://example.com/poster.jpg" value="{{ movie.poster_path or '' }}" oninput="updateManualPosterPreview()">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Backdrop / Banner Image URL (Optional)</label>
+                                <input type="text" id="manual-backdrop-url" class="fow-admin-input" placeholder="Leave blank to use poster as banner" value="{{ movie.backdrop_path or '' }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="fow-admin-span-2">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Synopsis / Overview Text</label>
+                        <textarea id="manual-overview" rows="3" class="fow-admin-input" placeholder="Enter movie plot or description...">{{ movie.overview or '' }}</textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Tagline (Optional)</label>
+                        <input type="text" id="manual-tagline" class="fow-admin-input" value="{{ movie.tagline or '' }}">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Genres (Comma-separated)</label>
+                        <input type="text" id="manual-genres" class="fow-admin-input" placeholder="Drama, Thriller" value="{{ movie.genres or '' }}">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Director</label>
+                        <input type="text" id="manual-director" class="fow-admin-input" value="{{ movie.director or '' }}">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Cast (Comma-separated)</label>
+                        <input type="text" id="manual-cast" class="fow-admin-input" value="{{ movie.cast or '' }}">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Original Language</label>
+                        <input type="text" id="manual-language" class="fow-admin-input" placeholder="English" value="{{ movie.original_language or 'English' }}">
+                    </div>
+                    <div class="flex gap-2">
+                        <div class="flex-1">
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Duration (min)</label>
+                            <input type="text" id="manual-duration" class="fow-admin-input" value="{{ movie.duration or 0 }}">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Rating (0-10)</label>
+                            <input type="text" id="manual-rating" class="fow-admin-input" value="{{ movie.rating or 0 }}">
+                        </div>
+                    </div>
+
+                    <div class="fow-admin-span-2">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Trailer URL (Optional YouTube link)</label>
+                        <input type="text" id="manual-trailer-url" class="fow-admin-input" placeholder="https://www.youtube.com/watch?v=..." value="{{ movie.trailer_url or '' }}">
+                    </div>
+
+                    <div class="fow-admin-span-2">
+                        <label class="flex items-center space-x-2 text-xs text-slate-300 cursor-pointer select-none">
+                            <input type="checkbox" id="manual-clear-tmdb" checked>
+                            <span>Unlink TMDB ID (recommended so manual director/cast and custom text are preserved)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="pt-3 flex items-center justify-end gap-2" style="border-top: 1px solid #232a36;">
+                    <button type="button" onclick="closeAdminMovieModal()" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" id="manual-save-btn" class="px-5 py-2.5 rounded-xl text-xs font-black bg-brand-red hover:bg-brand-redHover text-black transition cursor-pointer">
+                        Save Manual Details
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 {# SuperAdmin Share Modal #}
 {% if user.role == 'superadmin' and not is_share_page %}
@@ -779,6 +1068,336 @@
         }
     }
 
+    {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
+    // Admin Fix TMDB Match & Manual Edit Modal
+    let adminTmdbInitialized = false;
+    const ADMIN_MOVIE_ID = {{ movie.id }};
+    const CURRENT_TMDB_ID = {{ movie.tmdb_id|tojson }};
+
+    function showAdminModalAlert(message, isError = true) {
+        const box = document.getElementById('admin-modal-alert');
+        if (!box) return;
+        box.textContent = message;
+        box.classList.remove('hidden');
+        if (isError) {
+            box.style.backgroundColor = 'rgba(244, 63, 94, 0.15)';
+            box.style.border = '1px solid rgba(244, 63, 94, 0.35)';
+            box.style.color = '#fda4af';
+        } else {
+            box.style.backgroundColor = 'rgba(16, 185, 129, 0.15)';
+            box.style.border = '1px solid rgba(16, 185, 129, 0.35)';
+            box.style.color = '#6ee7b7';
+        }
+    }
+
+    function hideAdminModalAlert() {
+        const box = document.getElementById('admin-modal-alert');
+        if (box) box.classList.add('hidden');
+    }
+
+    function switchAdminMovieTab(tab) {
+        hideAdminModalAlert();
+        const tmdbTab = document.getElementById('admin-tab-tmdb');
+        const manualTab = document.getElementById('admin-tab-manual');
+        const tmdbBtn = document.getElementById('admin-tab-btn-tmdb');
+        const manualBtn = document.getElementById('admin-tab-btn-manual');
+        if (!tmdbTab || !manualTab) return;
+
+        if (tab === 'manual') {
+            tmdbTab.classList.add('hidden');
+            manualTab.classList.remove('hidden');
+            if (tmdbBtn) tmdbBtn.classList.remove('active');
+            if (manualBtn) manualBtn.classList.add('active');
+        } else {
+            manualTab.classList.add('hidden');
+            tmdbTab.classList.remove('hidden');
+            if (manualBtn) manualBtn.classList.remove('active');
+            if (tmdbBtn) tmdbBtn.classList.add('active');
+        }
+    }
+
+    function openAdminMovieModal(initialTab = 'tmdb') {
+        const modal = document.getElementById('admin-movie-modal');
+        if (!modal) return;
+        hideAdminModalAlert();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex', 'active');
+        modal.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+        switchAdminMovieTab(initialTab);
+        if (window.lucide) lucide.createIcons();
+
+        if (!adminTmdbInitialized && initialTab === 'tmdb') {
+            adminTmdbInitialized = true;
+            searchAdminTmdb(true);
+        }
+    }
+
+    function closeAdminMovieModal() {
+        const modal = document.getElementById('admin-movie-modal');
+        if (modal) {
+            modal.classList.add('hidden');
+            modal.classList.remove('flex', 'active');
+            modal.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+    }
+
+    function getApplyToVersionsFlag() {
+        const cb = document.getElementById('admin-apply-versions-checkbox');
+        return cb ? Boolean(cb.checked) : false;
+    }
+
+    function updateManualPosterPreview() {
+        const input = document.getElementById('manual-poster-url');
+        const img = document.getElementById('manual-poster-preview');
+        if (!input || !img) return;
+        const val = input.value.trim();
+        img.src = val || '/static/img/poster-placeholder.png';
+    }
+
+    function renderAdminTmdbCandidates(candidates) {
+        const container = document.getElementById('admin-tmdb-results');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (!candidates || candidates.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'text-center py-8 text-xs text-slate-400 rounded-xl';
+            empty.style.backgroundColor = '#0e1118';
+            empty.style.border = '1px solid #232a36';
+            empty.textContent = 'No matching movies found on TMDB. Try a different title, remove the year filter, or use Manual Entry.';
+            container.appendChild(empty);
+            return;
+        }
+
+        candidates.forEach(c => {
+            const card = document.createElement('div');
+            const isCurrent = CURRENT_TMDB_ID && Number(c.tmdb_id) === Number(CURRENT_TMDB_ID);
+            card.className = 'fow-admin-result-card' + (isCurrent ? ' is-current' : '');
+
+            const img = document.createElement('img');
+            img.className = 'fow-admin-result-poster';
+            img.src = c.poster_url || '/static/img/poster-placeholder.png';
+            img.alt = c.title || 'Poster';
+            img.onerror = function() { this.src = '/static/img/poster-placeholder.png'; };
+
+            const info = document.createElement('div');
+            info.className = 'flex-1 min-w-0 space-y-1';
+
+            const titleRow = document.createElement('div');
+            titleRow.className = 'flex flex-wrap items-center gap-2';
+
+            const titleEl = document.createElement('span');
+            titleEl.className = 'text-sm font-black text-white';
+            titleEl.textContent = c.title || 'Untitled';
+            titleRow.appendChild(titleEl);
+
+            if (c.original_title && c.original_title !== c.title) {
+                const origEl = document.createElement('span');
+                origEl.className = 'text-xs text-slate-400';
+                origEl.textContent = `(${c.original_title})`;
+                titleRow.appendChild(origEl);
+            }
+
+            if (isCurrent) {
+                const curBadge = document.createElement('span');
+                curBadge.className = 'text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                curBadge.textContent = 'Current Match';
+                titleRow.appendChild(curBadge);
+            }
+
+            const metaRow = document.createElement('div');
+            metaRow.className = 'flex flex-wrap items-center gap-2 text-[11px] text-slate-300';
+            const metaParts = [];
+            if (c.year) metaParts.push(String(c.year));
+            if (c.original_language) metaParts.push(c.original_language);
+            if (c.rating) metaParts.push(`★ ${c.rating}`);
+            metaParts.push(`TMDB ID: ${c.tmdb_id}`);
+            metaRow.textContent = metaParts.join(' • ');
+
+            const overviewEl = document.createElement('p');
+            overviewEl.className = 'text-xs text-slate-400 leading-relaxed';
+            overviewEl.style.display = '-webkit-box';
+            overviewEl.style.webkitLineClamp = '3';
+            overviewEl.style.webkitBoxOrient = 'vertical';
+            overviewEl.style.overflow = 'hidden';
+            overviewEl.textContent = c.overview || 'No synopsis available on TMDB.';
+
+            info.appendChild(titleRow);
+            info.appendChild(metaRow);
+            if (c.director) {
+                const dirEl = document.createElement('div');
+                dirEl.className = 'text-[11px] text-slate-400';
+                dirEl.textContent = `Director: ${c.director}`;
+                info.appendChild(dirEl);
+            }
+            info.appendChild(overviewEl);
+
+            const actionCol = document.createElement('div');
+            actionCol.className = 'shrink-0 self-center';
+            const selectBtn = document.createElement('button');
+            selectBtn.type = 'button';
+            selectBtn.className = 'bg-brand-red hover:bg-brand-redHover text-black font-black text-xs px-3.5 py-2 rounded-xl transition cursor-pointer';
+            selectBtn.textContent = isCurrent ? 'Re-Apply' : 'Select';
+            selectBtn.onclick = function() {
+                applyTmdbMovieId(c.tmdb_id, selectBtn);
+            };
+            actionCol.appendChild(selectBtn);
+
+            card.appendChild(img);
+            card.appendChild(info);
+            card.appendChild(actionCol);
+            container.appendChild(card);
+        });
+    }
+
+    async function searchAdminTmdb(isInitial = false) {
+        hideAdminModalAlert();
+        const queryInput = document.getElementById('admin-tmdb-query');
+        const yearInput = document.getElementById('admin-tmdb-year');
+        const loading = document.getElementById('admin-tmdb-loading');
+        const resultsBox = document.getElementById('admin-tmdb-results');
+
+        const q = isInitial ? '' : (queryInput ? queryInput.value.trim() : '');
+        const y = isInitial ? '' : (yearInput ? yearInput.value.trim() : '');
+
+        if (loading) loading.classList.remove('hidden');
+        if (resultsBox) resultsBox.innerHTML = '';
+
+        try {
+            const params = new URLSearchParams();
+            if (q) params.set('q', q);
+            if (y) params.set('year', y);
+            const res = await fetch(`/admin/api/movies/${ADMIN_MOVIE_ID}/tmdb-search?${params.toString()}`);
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || 'TMDB search failed');
+            }
+            if (isInitial && queryInput && !queryInput.value.trim() && data.query) {
+                queryInput.value = data.query;
+            }
+            if (data.has_api_key === false) {
+                showAdminModalAlert(data.message || 'TMDB API key not configured. Use Manual Entry.', true);
+            }
+            renderAdminTmdbCandidates(data.results || []);
+        } catch (err) {
+            showAdminModalAlert(err.message);
+        } finally {
+            if (loading) loading.classList.add('hidden');
+        }
+    }
+
+    async function previewDirectTmdbId() {
+        hideAdminModalAlert();
+        const idInput = document.getElementById('admin-tmdb-direct-id');
+        const tid = idInput ? idInput.value.trim() : '';
+        if (!tid) {
+            showAdminModalAlert('Please enter a TMDB Movie ID to preview.');
+            return;
+        }
+        const loading = document.getElementById('admin-tmdb-loading');
+        if (loading) loading.classList.remove('hidden');
+
+        try {
+            const res = await fetch(`/admin/api/movies/${ADMIN_MOVIE_ID}/tmdb-preview?tmdb_id=${encodeURIComponent(tid)}`);
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || 'Failed to load TMDB ID');
+            }
+            renderAdminTmdbCandidates(data.candidate ? [data.candidate] : []);
+        } catch (err) {
+            showAdminModalAlert(err.message);
+        } finally {
+            if (loading) loading.classList.add('hidden');
+        }
+    }
+
+    async function applyTmdbMovieId(tmdbId, triggerBtn = null) {
+        hideAdminModalAlert();
+        const cleanId = String(tmdbId || '').trim();
+        if (!cleanId) {
+            showAdminModalAlert('Please enter or select a valid TMDB Movie ID.');
+            return;
+        }
+        const origText = triggerBtn ? triggerBtn.textContent : '';
+        if (triggerBtn) {
+            triggerBtn.disabled = true;
+            triggerBtn.textContent = 'Saving...';
+        }
+        try {
+            const res = await fetch(`/admin/api/movies/${ADMIN_MOVIE_ID}/tmdb-apply`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tmdb_id: Number(cleanId),
+                    apply_to_versions: getApplyToVersionsFlag()
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.detail || 'Failed to apply TMDB match');
+            }
+            showAdminModalAlert(`Updated "${data.title}" with TMDB ID ${data.tmdb_id}. Reloading...`, false);
+            setTimeout(() => window.location.reload(), 450);
+        } catch (err) {
+            showAdminModalAlert(err.message);
+            if (triggerBtn) {
+                triggerBtn.disabled = false;
+                triggerBtn.textContent = origText;
+            }
+        }
+    }
+
+    async function saveManualMovieDetails() {
+        hideAdminModalAlert();
+        const saveBtn = document.getElementById('manual-save-btn');
+        const origText = saveBtn ? saveBtn.textContent : '';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving...';
+        }
+
+        const payload = {
+            title: document.getElementById('manual-title').value.trim(),
+            year: document.getElementById('manual-year').value.trim(),
+            poster_path: document.getElementById('manual-poster-url').value.trim(),
+            backdrop_path: document.getElementById('manual-backdrop-url').value.trim(),
+            overview: document.getElementById('manual-overview').value.trim(),
+            tagline: document.getElementById('manual-tagline').value.trim(),
+            genres: document.getElementById('manual-genres').value.trim(),
+            director: document.getElementById('manual-director').value.trim(),
+            cast: document.getElementById('manual-cast').value.trim(),
+            original_language: document.getElementById('manual-language').value.trim(),
+            duration: document.getElementById('manual-duration').value.trim(),
+            rating: document.getElementById('manual-rating').value.trim(),
+            trailer_url: document.getElementById('manual-trailer-url').value.trim(),
+            clear_tmdb_id: document.getElementById('manual-clear-tmdb').checked,
+            apply_to_versions: getApplyToVersionsFlag()
+        };
+
+        try {
+            const res = await fetch(`/admin/api/movies/${ADMIN_MOVIE_ID}/manual`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.detail || 'Failed to save manual movie details');
+            }
+            showAdminModalAlert(`Saved manual details for "${data.title}". Reloading...`, false);
+            setTimeout(() => window.location.reload(), 450);
+        } catch (err) {
+            showAdminModalAlert(err.message);
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = origText;
+            }
+        }
+    }
+    {% endif %}
+
     // Universal Modal Backdrop Click & Escape Key Handlers
     document.addEventListener('click', function(e) {
         const shareModal = document.getElementById('superadmin-share-modal');
@@ -793,6 +1412,12 @@
                 closePinModal();
             }
         }
+        const adminModal = document.getElementById('admin-movie-modal');
+        if (adminModal && e.target === adminModal) {
+            if (typeof closeAdminMovieModal === 'function') {
+                closeAdminMovieModal();
+            }
+        }
     });
 
     document.addEventListener('keydown', function(e) {
@@ -802,6 +1427,9 @@
             }
             if (typeof closePinModal === 'function') {
                 closePinModal();
+            }
+            if (typeof closeAdminMovieModal === 'function') {
+                closeAdminMovieModal();
             }
         }
     });

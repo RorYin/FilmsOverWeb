@@ -1,5 +1,5 @@
 import httpx
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, List
 from app.database import Session
 from app.config import settings
 from app.models import SystemSetting, Movie
@@ -17,6 +17,67 @@ def get_active_tmdb_key(db: Optional[Session] = None) -> str:
         if setting and setting.value and setting.value.strip():
             return setting.value.strip()
     return settings.TMDB_API_KEY.strip()
+
+async def search_movies_tmdb(title: str, year: Optional[int] = None, api_key: Optional[str] = None, limit: int = 12) -> List[Dict[str, Any]]:
+    """
+    Search TMDB for multiple candidate movies matching a title (and optional year),
+    returning normalized poster, title, release date, language, rating, and overview.
+    """
+    if not api_key or not title or not title.strip():
+        return []
+
+    headers = {"Accept": "application/json"}
+    params = {
+        "api_key": api_key,
+        "query": title.strip(),
+        "include_adult": "false"
+    }
+    if year:
+        params["year"] = str(year)
+
+    raw_results = []
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            resp = await client.get(f"{TMDB_BASE_URL}/search/movie", params=params, headers=headers)
+            if resp.status_code == 200:
+                raw_results = resp.json().get("results", []) or []
+            # If year filter yielded nothing, retry without year so admin sees broader matches
+            if not raw_results and year:
+                params_no_year = {
+                    "api_key": api_key,
+                    "query": title.strip(),
+                    "include_adult": "false"
+                }
+                resp2 = await client.get(f"{TMDB_BASE_URL}/search/movie", params=params_no_year, headers=headers)
+                if resp2.status_code == 200:
+                    raw_results = resp2.json().get("results", []) or []
+        except Exception as e:
+            print(f"[TMDB] Multi-search error for '{title}': {e}")
+
+    candidates: List[Dict[str, Any]] = []
+    for item in raw_results[:limit]:
+        poster = item.get("poster_path")
+        backdrop = item.get("backdrop_path")
+        release_date = item.get("release_date") or ""
+        release_year = None
+        if len(release_date) >= 4 and release_date[:4].isdigit():
+            release_year = int(release_date[:4])
+        candidates.append({
+            "tmdb_id": item.get("id"),
+            "title": item.get("title") or item.get("original_title") or "",
+            "original_title": item.get("original_title") or "",
+            "release_date": release_date,
+            "year": release_year,
+            "overview": item.get("overview") or "",
+            "poster_url": f"{TMDB_IMAGE_BASE}/w342{poster}" if poster else "/static/img/poster-placeholder.png",
+            "has_poster": bool(poster),
+            "backdrop_url": f"{TMDB_IMAGE_BASE}/w780{backdrop}" if backdrop else None,
+            "rating": round(float(item.get("vote_average") or 0.0), 1),
+            "vote_count": int(item.get("vote_count") or 0),
+            "original_language": resolve_language_name(item.get("original_language"), [])
+        })
+    return candidates
+
 
 async def search_movie_tmdb(title: str, year: Optional[int] = None, api_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
     if not api_key:
@@ -159,62 +220,31 @@ def resolve_language_name(code: Optional[str], spoken_languages: list) -> str:
             return sp.get("english_name") or sp.get("name") or code_clean.capitalize()
     return LANGUAGE_MAP.get(code_clean, code_clean.capitalize())
 
-async def enrich_movie_data(title: str, year: Optional[int] = None, api_key: Optional[str] = None) -> Dict[str, Any]:
+def build_movie_metadata_from_tmdb_details(
+    details: Dict[str, Any],
+    fallback_title: str = "",
+    fallback_year: Optional[int] = None
+) -> Dict[str, Any]:
     """
-    Search and fetch rich metadata from TMDB with memory and DB-level caching.
+    Normalizes a TMDB movie details payload (with credits and videos appended)
+    into FilmsOverWeb's movie metadata schema and warms _CREDITS_CACHE.
     """
-    cache_key = f"{title.strip().lower()}_{year or 0}"
-    if cache_key in _TMDB_CACHE and _TMDB_CACHE[cache_key].get("tmdb_id"):
-        return _TMDB_CACHE[cache_key]
+    tmdb_id = details.get("id")
+    default_overview = "No overview available for this title yet. Add TMDB API key in settings to fetch detailed synopses, posters, and cast."
 
-    default_meta = {
-        "tmdb_id": None,
-        "title": title,
-        "original_title": title,
-        "year": year,
-        "overview": "No overview available for this title yet. Add TMDB API key in settings to fetch detailed synopses, posters, and cast.",
-        "tagline": "",
-        "poster_path": "/static/img/poster-placeholder.png",
-        "backdrop_path": "/static/img/hero-placeholder.jpg",
-        "rating": 7.5,
-        "vote_count": 0,
-        "duration": 120,
-        "genres": "Drama, Cinema",
-        "cast": "",
-        "director": "",
-        "trailer_url": None,
-        "original_language": "English"
-    }
-
-    if not api_key:
-        return default_meta
-
-    search_result = await search_movie_tmdb(title, year, api_key)
-    if not search_result:
-        return default_meta
-
-    tmdb_id = search_result.get("id")
-    details = await fetch_movie_full_details(tmdb_id, api_key)
-    if not details:
-        details = search_result
-
-    # Process posters and backdrops
     poster = details.get("poster_path")
-    poster_url = f"{TMDB_IMAGE_BASE}/w500{poster}" if poster else default_meta["poster_path"]
+    poster_url = f"{TMDB_IMAGE_BASE}/w500{poster}" if poster else "/static/img/poster-placeholder.png"
 
     backdrop = details.get("backdrop_path")
-    backdrop_url = f"{TMDB_IMAGE_BASE}/original{backdrop}" if backdrop else default_meta["backdrop_path"]
+    backdrop_url = f"{TMDB_IMAGE_BASE}/original{backdrop}" if backdrop else "/static/img/hero-placeholder.jpg"
 
-    # Process genres
     genres_list = [g.get("name") for g in details.get("genres", []) if g.get("name")]
     genres_str = ", ".join(genres_list) if genres_list else "Cinema"
 
-    # Process language
     orig_lang_code = details.get("original_language")
     spoken_list = details.get("spoken_languages", [])
     resolved_lang = resolve_language_name(orig_lang_code, spoken_list)
 
-    # Process credits
     cast_list = []
     director = ""
     credits = details.get("credits", {})
@@ -274,7 +304,6 @@ async def enrich_movie_data(title: str, year: Optional[int] = None, api_key: Opt
                     })
             _CREDITS_CACHE[tmdb_id] = {"directors": directors_cached, "cast": cast_cached}
 
-    # Process trailer
     trailer_url = None
     videos = details.get("videos", {}).get("results", [])
     for vid in videos:
@@ -282,25 +311,25 @@ async def enrich_movie_data(title: str, year: Optional[int] = None, api_key: Opt
             trailer_url = f"https://www.youtube.com/watch?v={vid.get('key')}"
             break
 
-    release_date = details.get("release_date", "")
-    release_year = year
-    if release_date and len(release_date) >= 4:
+    release_date = details.get("release_date", "") or ""
+    release_year = fallback_year
+    if len(release_date) >= 4:
         try:
             release_year = int(release_date[:4])
         except ValueError:
             pass
 
-    enriched = {
+    return {
         "tmdb_id": tmdb_id,
-        "title": details.get("title") or title,
-        "original_title": details.get("original_title") or title,
+        "title": details.get("title") or fallback_title,
+        "original_title": details.get("original_title") or fallback_title,
         "year": release_year,
-        "overview": details.get("overview") or default_meta["overview"],
+        "overview": details.get("overview") or default_overview,
         "tagline": details.get("tagline") or "",
         "poster_path": poster_url,
         "backdrop_path": backdrop_url,
-        "rating": round(float(details.get("vote_average", 0.0)), 1),
-        "vote_count": int(details.get("vote_count", 0)),
+        "rating": round(float(details.get("vote_average", 0.0) or 0.0), 1),
+        "vote_count": int(details.get("vote_count", 0) or 0),
         "duration": int(details.get("runtime") or 120),
         "genres": genres_str,
         "cast": ", ".join(cast_list),
@@ -308,6 +337,63 @@ async def enrich_movie_data(title: str, year: Optional[int] = None, api_key: Opt
         "trailer_url": trailer_url,
         "original_language": resolved_lang
     }
+
+
+async def fetch_movie_metadata_by_tmdb_id(
+    tmdb_id: int,
+    api_key: str,
+    fallback_title: str = "",
+    fallback_year: Optional[int] = None
+) -> Optional[Dict[str, Any]]:
+    """Fetch and normalize full movie metadata directly for a specific TMDB movie ID."""
+    if not tmdb_id or not api_key:
+        return None
+    details = await fetch_movie_full_details(int(tmdb_id), api_key)
+    if not details:
+        return None
+    return build_movie_metadata_from_tmdb_details(details, fallback_title=fallback_title, fallback_year=fallback_year)
+
+
+async def enrich_movie_data(title: str, year: Optional[int] = None, api_key: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Search and fetch rich metadata from TMDB with memory and DB-level caching.
+    """
+    cache_key = f"{title.strip().lower()}_{year or 0}"
+    if cache_key in _TMDB_CACHE and _TMDB_CACHE[cache_key].get("tmdb_id"):
+        return _TMDB_CACHE[cache_key]
+
+    default_meta = {
+        "tmdb_id": None,
+        "title": title,
+        "original_title": title,
+        "year": year,
+        "overview": "No overview available for this title yet. Add TMDB API key in settings to fetch detailed synopses, posters, and cast.",
+        "tagline": "",
+        "poster_path": "/static/img/poster-placeholder.png",
+        "backdrop_path": "/static/img/hero-placeholder.jpg",
+        "rating": 7.5,
+        "vote_count": 0,
+        "duration": 120,
+        "genres": "Drama, Cinema",
+        "cast": "",
+        "director": "",
+        "trailer_url": None,
+        "original_language": "English"
+    }
+
+    if not api_key:
+        return default_meta
+
+    search_result = await search_movie_tmdb(title, year, api_key)
+    if not search_result:
+        return default_meta
+
+    tmdb_id = search_result.get("id")
+    details = await fetch_movie_full_details(tmdb_id, api_key)
+    if not details:
+        details = search_result
+
+    enriched = build_movie_metadata_from_tmdb_details(details, fallback_title=title, fallback_year=year)
 
     # Cache result
     _TMDB_CACHE[cache_key] = enriched
@@ -327,12 +413,13 @@ async def enrich_all_missing_movies(db_factory):
             print("[TMDB ENRICH] No TMDB key found. Skipping.")
             return 0
 
-        # Find movies needing enrichment
+        # Find movies needing enrichment (skip manually overridden movies)
         candidates = db.query(Movie).filter(
             (Movie.tmdb_id == None) | 
             (Movie.poster_path == None) | 
             (Movie.poster_path.like("%poster-placeholder%"))
         ).all()
+        candidates = [m for m in candidates if not getattr(m, "manual_override", False)]
 
         if not candidates:
             print("[TMDB ENRICH] All movies already have TMDB metadata cached.")

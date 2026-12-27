@@ -1496,6 +1496,241 @@ class TestFilmsOverWeb(unittest.TestCase):
         self.assertNotIn("More Like This", shared_page.text)
         self.assertIn("48-Hour Guest Pass Active", shared_page.text)
 
+    def test_24_admin_movie_fix_tmdb_match_and_manual_override(self):
+        """
+        Verify admin-only movie metadata correction:
+        1. Admin & SuperAdmin see 'Fix Match / Edit Info' button and modal; Guest and Shared Pass do NOT.
+        2. Guest cannot call admin metadata API endpoints (403 Forbidden).
+        3. Admin can search TMDB candidates, preview by ID, and apply a corrected TMDB ID.
+        4. Admin can save manual poster URL & text for non-TMDB movies, and enrich_all_missing_movies skips manual_override movies.
+        """
+        import asyncio
+        from unittest.mock import patch, AsyncMock
+        from app.auth import get_password_hash
+        from app.models import Movie, User, SystemSetting
+
+        db = SessionLocal()
+        admin_u = db.query(User).filter(User.email == "test@gmail.com").first()
+        if admin_u:
+            admin_u.must_change_password = False
+
+        regular_admin = db.query(User).filter(User.email == "regularadmin@example.com").first()
+        if not regular_admin:
+            regular_admin = User(
+                email="regularadmin@example.com",
+                name="Regular Admin",
+                hashed_password=get_password_hash("AdminPass@123"),
+                role="admin",
+                is_active=True,
+                must_change_password=False
+            )
+            db.add(regular_admin)
+
+        tmdb_setting = db.query(SystemSetting).filter(SystemSetting.key == "tmdb_api_key").first()
+        old_tmdb_val = tmdb_setting.value if tmdb_setting else None
+        if not tmdb_setting:
+            tmdb_setting = SystemSetting(key="tmdb_api_key", value="dummy_test_tmdb_key")
+            db.add(tmdb_setting)
+        else:
+            tmdb_setting.value = "dummy_test_tmdb_key"
+
+        test_movie = Movie(
+            gdrive_file_id="gdrive_admin_edit_test_1",
+            file_name="Correct.Film.2023.1080p.HEVC.mkv",
+            title="Wrong Similar Movie",
+            original_title="Wrong Similar Movie",
+            year=2019,
+            tmdb_id=11111,
+            overview="Wrong overview",
+            poster_path="/static/img/poster-placeholder.png",
+            backdrop_path="/static/img/hero-placeholder.jpg",
+            rating=5.0,
+            duration=100,
+            genres="Action",
+            original_language="English",
+            manual_override=False
+        )
+        db.add(test_movie)
+        db.commit()
+        db.refresh(test_movie)
+        mid = test_movie.id
+        db.close()
+
+        try:
+            super_client = TestClient(app)
+            super_client.post("/login", data={"email": "test@gmail.com", "password": "1q2w3e4r5t", "next": "/"})
+
+            admin_client = TestClient(app)
+            admin_client.post("/login", data={"email": "regularadmin@example.com", "password": "AdminPass@123", "next": "/"})
+
+            guest_client = TestClient(app)
+            guest_client.post("/login", data={"email": "guest@filmsoverweb.com", "password": "guest@123", "next": "/"})
+
+            # 1. Visibility check on movie detail page
+            super_page = super_client.get(f"/movie/{mid}")
+            self.assertEqual(super_page.status_code, 200)
+            self.assertIn("Fix Match / Edit Info", super_page.text)
+            self.assertIn('id="admin-movie-modal"', super_page.text)
+
+            admin_page = admin_client.get(f"/movie/{mid}")
+            self.assertEqual(admin_page.status_code, 200)
+            self.assertIn("Fix Match / Edit Info", admin_page.text)
+            self.assertIn('id="admin-movie-modal"', admin_page.text)
+
+            guest_page = guest_client.get(f"/movie/{mid}")
+            self.assertEqual(guest_page.status_code, 200)
+            self.assertNotIn("Fix Match / Edit Info", guest_page.text)
+            self.assertNotIn('id="admin-movie-modal"', guest_page.text)
+
+            # Shared page must also NOT expose admin edit modal/button
+            share_res = super_client.post(f"/api/superadmin/movies/{mid}/share")
+            self.assertEqual(share_res.status_code, 200)
+            share_url = share_res.json()["relative_url"]
+            shared_client = TestClient(app)
+            shared_page = shared_client.get(share_url)
+            self.assertEqual(shared_page.status_code, 200)
+            self.assertNotIn("Fix Match / Edit Info", shared_page.text)
+            self.assertNotIn('id="admin-movie-modal"', shared_page.text)
+
+            # 2. Guest blocked from admin APIs
+            self.assertEqual(guest_client.get(f"/admin/api/movies/{mid}/tmdb-search?q=Correct").status_code, 403)
+            self.assertEqual(guest_client.post(f"/admin/api/movies/{mid}/tmdb-apply", json={"tmdb_id": 99999}).status_code, 403)
+            self.assertEqual(guest_client.post(f"/admin/api/movies/{mid}/manual", json={"title": "Hacked"}).status_code, 403)
+
+            # 3. Admin TMDB Search & Apply
+            mock_candidates = [
+                {
+                    "tmdb_id": 99999,
+                    "title": "Correct Film",
+                    "original_title": "Correct Film",
+                    "release_date": "2023-08-15",
+                    "year": 2023,
+                    "overview": "The actual movie overview.",
+                    "poster_url": "https://image.tmdb.org/t/p/w342/correct.jpg",
+                    "has_poster": True,
+                    "backdrop_url": "https://image.tmdb.org/t/p/w780/correct_bg.jpg",
+                    "rating": 8.4,
+                    "vote_count": 500,
+                    "original_language": "Tamil"
+                }
+            ]
+            mock_full_meta = {
+                "tmdb_id": 99999,
+                "title": "Correct Film",
+                "original_title": "Correct Film",
+                "year": 2023,
+                "overview": "The actual movie overview.",
+                "tagline": "Right match",
+                "poster_path": "https://image.tmdb.org/t/p/w500/correct.jpg",
+                "backdrop_path": "https://image.tmdb.org/t/p/original/correct_bg.jpg",
+                "rating": 8.4,
+                "vote_count": 500,
+                "duration": 145,
+                "genres": "Drama, Thriller",
+                "cast": "Actor One, Actor Two",
+                "director": "Director Name",
+                "trailer_url": "https://www.youtube.com/watch?v=abc123",
+                "original_language": "Tamil"
+            }
+
+            with patch("app.routes.admin_routes.search_movies_tmdb", new=AsyncMock(return_value=mock_candidates)), \
+                 patch("app.routes.admin_routes.fetch_movie_metadata_by_tmdb_id", new=AsyncMock(return_value=mock_full_meta)):
+                search_res = admin_client.get(f"/admin/api/movies/{mid}/tmdb-search")
+                self.assertEqual(search_res.status_code, 200)
+                s_json = search_res.json()
+                self.assertEqual(s_json["query"], "Correct Film")
+                self.assertEqual(len(s_json["results"]), 1)
+                self.assertEqual(s_json["results"][0]["tmdb_id"], 99999)
+
+                preview_res = admin_client.get(f"/admin/api/movies/{mid}/tmdb-preview?tmdb_id=99999")
+                self.assertEqual(preview_res.status_code, 200)
+                self.assertEqual(preview_res.json()["candidate"]["title"], "Correct Film")
+
+                apply_res = admin_client.post(f"/admin/api/movies/{mid}/tmdb-apply", json={"tmdb_id": 99999})
+                self.assertEqual(apply_res.status_code, 200)
+                self.assertTrue(apply_res.json()["success"])
+
+            db = SessionLocal()
+            updated = db.query(Movie).filter(Movie.id == mid).first()
+            self.assertEqual(updated.tmdb_id, 99999)
+            self.assertEqual(updated.title, "Correct Film")
+            self.assertEqual(updated.year, 2023)
+            self.assertEqual(updated.poster_path, "https://image.tmdb.org/t/p/w500/correct.jpg")
+            self.assertFalse(updated.manual_override)
+            db.close()
+
+            # 4. Manual Entry (Not in TMDB) + URL validation + protection from background TMDB enrich
+            bad_url_res = admin_client.post(f"/admin/api/movies/{mid}/manual", json={
+                "title": "Indie Movie",
+                "poster_path": "javascript:alert(1)"
+            })
+            self.assertEqual(bad_url_res.status_code, 400)
+
+            manual_res = admin_client.post(f"/admin/api/movies/{mid}/manual", json={
+                "title": "Rare Indie Film",
+                "year": "2025",
+                "poster_path": "https://cdn.example.com/posters/rare-indie.jpg",
+                "backdrop_path": "",
+                "overview": "Custom description for a film not listed on TMDB.",
+                "tagline": "Independent Cinema",
+                "genres": "Documentary, Indie",
+                "director": "Indie Director",
+                "cast": "Lead Actor, Supporting Actor",
+                "original_language": "Malayalam",
+                "duration": "112",
+                "rating": "8.9",
+                "trailer_url": "https://www.youtube.com/watch?v=xyz789",
+                "clear_tmdb_id": True
+            })
+            self.assertEqual(manual_res.status_code, 200)
+            self.assertTrue(manual_res.json()["success"])
+
+            db = SessionLocal()
+            manual_m = db.query(Movie).filter(Movie.id == mid).first()
+            self.assertIsNone(manual_m.tmdb_id)
+            self.assertTrue(manual_m.manual_override)
+            self.assertEqual(manual_m.title, "Rare Indie Film")
+            self.assertEqual(manual_m.poster_path, "https://cdn.example.com/posters/rare-indie.jpg")
+            self.assertEqual(manual_m.overview, "Custom description for a film not listed on TMDB.")
+            self.assertEqual(manual_m.director, "Indie Director")
+            self.assertEqual(manual_m.rating, 8.9)
+            db.close()
+
+            # Verify detail page renders manual details and fallback director/cast cleanly
+            manual_detail = guest_client.get(f"/movie/{mid}")
+            self.assertEqual(manual_detail.status_code, 200)
+            self.assertIn("Rare Indie Film", manual_detail.text)
+            self.assertIn("https://cdn.example.com/posters/rare-indie.jpg", manual_detail.text)
+            self.assertIn("Custom description for a film not listed on TMDB.", manual_detail.text)
+            self.assertIn("Indie Director", manual_detail.text)
+
+            # Verify enrich_all_missing_movies does NOT overwrite manual_override movie
+            from app.tmdb import enrich_all_missing_movies
+            with patch("app.tmdb.enrich_movie_data", new=AsyncMock(return_value={"tmdb_id": 55555, "title": "Should Not Overwrite"})) as mock_enrich:
+                asyncio.run(enrich_all_missing_movies(SessionLocal))
+                # Even if other movies ran, manual_m must remain untouched
+                db = SessionLocal()
+                still_manual = db.query(Movie).filter(Movie.id == mid).first()
+                self.assertEqual(still_manual.title, "Rare Indie Film")
+                self.assertIsNone(still_manual.tmdb_id)
+                db.close()
+        finally:
+            db = SessionLocal()
+            m_del = db.query(Movie).filter(Movie.id == mid).first()
+            if m_del:
+                db.delete(m_del)
+            reg_del = db.query(User).filter(User.email == "regularadmin@example.com").first()
+            if reg_del:
+                db.delete(reg_del)
+            ts = db.query(SystemSetting).filter(SystemSetting.key == "tmdb_api_key").first()
+            if ts:
+                if old_tmdb_val is None:
+                    db.delete(ts)
+                else:
+                    ts.value = old_tmdb_val
+            db.commit()
+            db.close()
+
 if __name__ == "__main__":
     unittest.main()
 

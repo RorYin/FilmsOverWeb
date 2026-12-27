@@ -77,6 +77,7 @@ class Movie(Base):
     director = Column(String(255), default="")
     trailer_url = Column(String(1024), default=None)
     original_language = Column(String(50), default="English")
+    manual_override = Column(Boolean, default=False)
 
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now)
