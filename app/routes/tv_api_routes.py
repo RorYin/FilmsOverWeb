@@ -237,6 +237,7 @@ async def tv_home(db: Session = Depends(get_db), user: User = Depends(get_curren
 
     return {
         "status": "success",
+        "movie_sort_mode": movie_sort_mode,
         "hero_movies": hero_movies,
         "continue_watching": continue_watching,
         "recently_added": [_serialize_movie_summary(m) for m in recently_added],
@@ -289,6 +290,7 @@ async def tv_movies(
 
     return {
         "status": "success",
+        "movie_sort_mode": movie_sort_mode,
         "total": total,
         "genres": sorted(genres_set),
         "movies": [_serialize_movie_summary(m) for m in paged],
@@ -337,6 +339,7 @@ async def tv_series_list(
 
     return {
         "status": "success",
+        "movie_sort_mode": movie_sort_mode,
         "total": total,
         "genres": sorted(genres_set),
         "series": [_serialize_series_summary(s) for s in paged],

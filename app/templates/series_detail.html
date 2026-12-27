@@ -5,24 +5,24 @@
 {% block content %}
 <div class="relative pb-20">
 
-    <!-- Hero Backdrop Banner -->
-    <div class="relative w-full h-[38vh] sm:h-[50vh] min-h-[260px] sm:min-h-[380px] max-h-[550px] overflow-hidden">
-        <img src="{{ series.backdrop_path or series.poster_path }}" alt="{{ series.title }}" class="w-full h-full object-cover object-center filter brightness-75">
+    <!-- Hero Backdrop Banner (16:9 Showcase) -->
+    <div class="detail-hero-backdrop">
+        <img src="{{ series.backdrop_path or series.poster_path }}" alt="{{ series.title }}" class="filter brightness-90">
         <div class="hero-overlay-top"></div>
         <div class="hero-overlay-bottom"></div>
     </div>
 
-    <!-- Main Content Container overlapping backdrop -->
-    <div class="w-full sm:w-[90%] max-w-[1850px] mx-auto px-4 sm:px-6 lg:px-8 -mt-28 sm:-mt-44 relative z-10">
-        <div class="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+    <!-- Main Content Container gently overlapping backdrop -->
+    <div class="w-full sm:w-[90%] max-w-[1850px] mx-auto px-3 sm:px-6 lg:px-8 detail-content-overlap">
+        <div class="flex flex-col md:flex-row gap-5 md:gap-8 items-start">
             
             <!-- Poster Column -->
-            <div class="w-44 sm:w-64 flex-none mx-auto md:mx-0">
-                <div class="movie-poster-box rounded-2xl overflow-hidden border-2 border-brand-border shadow-2xl bg-brand-surface relative">
+            <div class="w-40 sm:w-56 md:w-64 flex-none mx-auto md:mx-0">
+                <div class="movie-poster-box rounded-2xl overflow-hidden glass-card shadow-2xl relative">
                     <img src="{{ series.poster_path }}" alt="{{ series.title }}" class="w-full h-full object-cover">
                     
                     {% if series.rating > 0 %}
-                    <div class="absolute top-3 right-3 bg-black/80 backdrop-blur text-amber-400 font-extrabold text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1 shadow-lg">
+                    <div class="absolute top-3 right-3 glass-pill bg-black/75 text-amber-400 font-extrabold text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1 shadow-lg">
                         <i data-lucide="star" class="w-4 h-4 fill-current"></i>
                         <span>{{ series.rating }}</span>
                     </div>
@@ -31,9 +31,9 @@
 
                 <!-- Primary Play / Resume Action -->
                 {% if resume_episode %}
-                <div class="mt-5 space-y-2.5">
-                    <a href="/watch/episode/{{ resume_episode.id }}" class="w-full bg-brand-red hover:bg-brand-redHover text-black py-3.5 px-4 rounded-xl font-black text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition transform hover:scale-[1.02]">
-                        <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+                <div class="mt-4 space-y-2.5">
+                    <a href="/watch/episode/{{ resume_episode.id }}" class="w-full bg-brand-red hover:bg-brand-redHover text-black py-3 px-4 rounded-xl font-black text-sm text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition transform hover:scale-[1.02]">
+                        <i data-lucide="play" class="w-4 h-4 fill-current"></i>
                         <span>
                             {% if episode_progress.get(resume_episode.id) and episode_progress[resume_episode.id].position > 10 and not episode_progress[resume_episode.id].completed %}
                             Resume S{{ "%02d"|format(resume_episode.season_number) }}E{{ "%02d"|format(resume_episode.episode_number) }}
@@ -43,8 +43,8 @@
                         </span>
                     </a>
 
-                    <div class="bg-brand-surface border border-brand-border rounded-xl p-3 text-center text-xs text-slate-400">
-                        <span class="text-slate-300 font-semibold">{{ series.seasons|length }} Season{{ 's' if series.seasons|length != 1 else '' }}</span> &bull; 
+                    <div class="glass-card rounded-xl p-3 text-center text-xs text-slate-300">
+                        <span class="text-white font-semibold">{{ series.seasons|length }} Season{{ 's' if series.seasons|length != 1 else '' }}</span> &bull; 
                         <span>{{ series.episodes|length }} Episodes in Library</span>
                     </div>
                 </div>
@@ -52,24 +52,24 @@
             </div>
 
             <!-- Details Column -->
-            <div class="flex-1 w-full min-w-0 space-y-6">
-                <!-- Title & Badges -->
-                <div>
-                    <div class="flex flex-wrap items-center gap-2 mb-2">
-                        <span class="bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+            <div class="flex-1 w-full min-w-0 space-y-5">
+                <!-- Title, Badges & Overview Glass Card -->
+                <div class="glass-card rounded-2xl p-4 sm:p-6 space-y-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="glass-pill bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
                             TV Series
                         </span>
                         {% if series.year %}
-                        <span class="bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+                        <span class="glass-pill text-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {{ series.year }}
                         </span>
                         {% endif %}
-                        <span class="bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+                        <span class="glass-pill text-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {{ series.seasons|length }} Season{{ 's' if series.seasons|length != 1 else '' }}
                         </span>
 
                         {% if series.original_language %}
-                        <span class="bg-amber-500/25 text-amber-300 border border-amber-500/60 text-xs font-black px-3 py-0.5 rounded-full flex items-center space-x-1.5 shadow-sm shadow-amber-500/10">
+                        <span class="glass-pill bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-bold px-3 py-0.5 rounded-full flex items-center space-x-1.5">
                             <i data-lucide="languages" class="w-3.5 h-3.5 text-amber-400"></i>
                             <span>Original: {{ series.original_language }}</span>
                         </span>
@@ -78,12 +78,12 @@
 
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div class="min-w-0">
-                            <h1 class="text-2xl sm:text-5xl font-black text-white tracking-tight leading-tight break-words">
+                            <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight break-words">
                                 {{ series.title }}
                             </h1>
                         </div>
                         {% if resume_episode %}
-                        <div class="flex-none">
+                        <div class="flex-none hidden md:block">
                             <a href="/watch/episode/{{ resume_episode.id }}" class="inline-flex items-center space-x-2 bg-brand-red hover:bg-brand-redHover text-black px-5 py-2.5 rounded-xl font-extrabold text-sm shadow-lg shadow-brand-red/30 transition transform hover:scale-105">
                                 <i data-lucide="play" class="w-4 h-4 fill-current"></i>
                                 <span>Play Next</span>
@@ -91,43 +91,43 @@
                         </div>
                         {% endif %}
                     </div>
-                </div>
 
-                <!-- Genres -->
-                {% if series.genres %}
-                <div class="flex flex-wrap gap-2">
-                    {% for g in series.genres.split(',') %}
-                    {% if g.strip() and g.strip() != 'TV Series' %}
-                    <a href="/series?genre={{ g.strip() }}" class="bg-brand-surface border border-brand-border hover:border-slate-500 text-slate-300 px-3 py-1 rounded-md text-xs font-medium transition">
-                        {{ g.strip() }}
-                    </a>
+                    <!-- Genres -->
+                    {% if series.genres %}
+                    <div class="flex flex-wrap gap-2">
+                        {% for g in series.genres.split(',') %}
+                        {% if g.strip() and g.strip() != 'TV Series' %}
+                        <a href="/series?genre={{ g.strip()|urlencode }}" class="glass-pill text-slate-300 px-3 py-1 rounded-full text-xs font-medium transition hover:text-white">
+                            {{ g.strip() }}
+                        </a>
+                        {% endif %}
+                        {% endfor %}
+                    </div>
                     {% endif %}
-                    {% endfor %}
-                </div>
-                {% endif %}
 
-                <!-- Overview -->
-                {% if series.overview %}
-                <div class="space-y-2">
-                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
-                    <p class="text-slate-200 text-sm sm:text-base leading-relaxed bg-brand-surface/40 p-4 rounded-xl border border-brand-border/60">
-                        {{ series.overview }}
-                    </p>
+                    <!-- Overview -->
+                    {% if series.overview %}
+                    <div class="pt-3 border-t border-white/10 space-y-1.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
+                        <p class="text-slate-200 text-sm sm:text-base leading-relaxed">
+                            {{ series.overview }}
+                        </p>
+                    </div>
+                    {% endif %}
                 </div>
-                {% endif %}
 
                 <!-- Creator & Cast Cards -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs sm:text-sm">
                     {% if series.creator %}
-                    <div class="bg-brand-surface p-3.5 rounded-xl border border-brand-border">
-                        <span class="text-slate-500 uppercase tracking-wider text-[11px] font-bold block mb-1">Creator / Showrunner</span>
+                    <div class="glass-card p-3.5 rounded-2xl">
+                        <span class="text-slate-400 uppercase tracking-wider text-[11px] font-bold block mb-1">Creator / Showrunner</span>
                         <span class="text-white font-medium">{{ series.creator }}</span>
                     </div>
                     {% endif %}
 
                     {% if series.cast %}
-                    <div class="bg-brand-surface p-3.5 rounded-xl border border-brand-border">
-                        <span class="text-slate-500 uppercase tracking-wider text-[11px] font-bold block mb-1">Starring Cast</span>
+                    <div class="glass-card p-3.5 rounded-2xl">
+                        <span class="text-slate-400 uppercase tracking-wider text-[11px] font-bold block mb-1">Starring Cast</span>
                         <span class="text-white font-medium">{{ series.cast }}</span>
                     </div>
                     {% endif %}
@@ -166,7 +166,7 @@
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {% for ep in episodes %}
                 {% set prog = episode_progress.get(ep.id) %}
-                <div class="bg-brand-surface/70 hover:bg-brand-surface border border-brand-border hover:border-slate-600 rounded-2xl overflow-hidden transition-all duration-200 group flex flex-col justify-between shadow-md hover:shadow-xl min-w-0">
+                <div class="glass-card rounded-2xl overflow-hidden transition-all duration-200 group flex flex-col justify-between hover:border-white/25 min-w-0">
                     
                     <div>
                         <!-- Episode Still / Thumbnail with Play Hover -->

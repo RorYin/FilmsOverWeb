@@ -1463,7 +1463,10 @@ class TestFilmsOverWeb(unittest.TestCase):
         self.assertEqual(admin_res.status_code, 200)
         self.assertIn("Director & Crew", admin_res.text)
         self.assertIn("Starring Cast", admin_res.text)
+        self.assertIn('id="cast-crew-content" class="hidden', admin_res.text)
         self.assertIn('id="drive-specs-content" class="hidden', admin_res.text)
+        self.assertIn("detail-hero-backdrop", admin_res.text)
+        self.assertIn("glass-card", admin_res.text)
         self.assertIn("Share Movie", admin_res.text)
         self.assertIn("Open raw file in Google Drive", admin_res.text)
 

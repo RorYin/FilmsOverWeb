@@ -7,7 +7,7 @@
 
     {% if request.query_params.get('password_changed') == '1' %}
     <div class="w-[90%] mx-auto px-2 sm:px-4 pt-4">
-        <div class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-5 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center justify-between shadow-xl">
+        <div class="glass-card bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 px-5 py-3.5 rounded-2xl text-xs sm:text-sm flex items-center justify-between shadow-xl">
             <div class="flex items-center space-x-2.5">
                 <i data-lucide="check-circle" class="w-5 h-5 text-emerald-400 flex-none"></i>
                 <span><strong>Password updated successfully!</strong> Welcome to FilmsOverWeb. Your permanent account password is now active.</span>
@@ -38,22 +38,22 @@
                     <!-- Badges -->
                     <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                         {% if movie.rating %}
-                        <span class="bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2 py-0.5 rounded text-[11px] sm:text-xs font-bold flex items-center space-x-1">
+                        <span class="glass-pill bg-amber-500/20 text-amber-400 border border-amber-500/40 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold flex items-center space-x-1">
                             <i data-lucide="star" class="w-3.5 h-3.5 fill-current"></i>
                             <span>{{ movie.rating }}</span>
                         </span>
                         {% endif %}
-                        <span class="bg-slate-800/80 border border-slate-700 text-slate-300 px-2 py-0.5 rounded text-[11px] sm:text-xs font-medium">{{ movie.year or 'Movie' }}</span>
+                        <span class="glass-pill text-slate-200 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-medium">{{ movie.year or 'Movie' }}</span>
                         {% if movie.resolution %}
-                        <span class="bg-slate-800/80 border border-slate-700 text-slate-300 px-2 py-0.5 rounded text-[11px] sm:text-xs font-medium">{{ movie.resolution }}</span>
+                        <span class="glass-pill text-slate-200 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-medium">{{ movie.resolution }}</span>
                         {% endif %}
                         
                         {% if movie.codec == 'HEVC' %}
-                        <span class="bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 rounded text-[11px] sm:text-xs font-bold">HEVC / H.265</span>
+                        <span class="glass-pill bg-rose-500/20 text-rose-300 border border-rose-500/40 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold">HEVC / H.265</span>
                         {% elif movie.codec == 'AV1' %}
-                        <span class="bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2 py-0.5 rounded text-[11px] sm:text-xs font-bold">AV1</span>
+                        <span class="glass-pill bg-purple-500/20 text-purple-300 border border-purple-500/40 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold">AV1</span>
                         {% elif movie.codec %}
-                        <span class="bg-blue-500/20 text-blue-300 border border-blue-500/40 px-2 py-0.5 rounded text-[11px] sm:text-xs font-medium">{{ movie.codec }}</span>
+                        <span class="glass-pill bg-blue-500/20 text-blue-300 border border-blue-500/40 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-medium">{{ movie.codec }}</span>
                         {% endif %}
                     </div>
 
@@ -75,7 +75,7 @@
                             <i data-lucide="play" class="w-4 h-4 sm:w-5 sm:h-5 fill-current"></i>
                             <span>Watch Now</span>
                         </a>
-                        <a href="/movie/{{ movie.id }}" class="hero-btn hero-details-btn bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-600 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm flex items-center space-x-2 backdrop-blur transition" tabindex="{% if loop.first %}0{% else %}-1{% endif %}">
+                        <a href="/movie/{{ movie.id }}" class="hero-btn hero-details-btn glass-pill text-slate-100 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl font-semibold text-xs sm:text-sm flex items-center space-x-2 transition" tabindex="{% if loop.first %}0{% else %}-1{% endif %}">
                             <i data-lucide="info" class="w-4 h-4 sm:w-5 sm:h-5"></i>
                             <span>More Details</span>
                         </a>
@@ -95,7 +95,7 @@
         </button>
 
         <!-- Slide Indicators / Dots (Aligned to 90% boundary) -->
-        <div class="absolute bottom-3 sm:bottom-5 right-4 sm:right-[5%] z-20 flex items-center space-x-2">
+        <div class="absolute bottom-3 sm:bottom-5 right-4 sm:right-[5%] z-20 flex items-center space-x-2 glass-pill px-2.5 py-1.5 rounded-full">
             {% for movie in hero_movies %}
             <button type="button" class="hero-dot h-1.5 rounded-full transition-all duration-300 cursor-pointer {% if loop.first %}w-7 bg-brand-red{% else %}w-2 bg-white/40 hover:bg-white/70{% endif %}" data-dot-index="{{ loop.index0 }}" aria-label="Go to slide {{ loop.index }}"></button>
             {% endfor %}
@@ -104,8 +104,8 @@
     </div>
     {% else %}
     <!-- Empty State Banner -->
-    <div class="w-[90%] mx-auto px-2 sm:px-4 py-20 text-center">
-        <div class="inline-flex p-4 bg-brand-surface rounded-2xl border border-brand-border mb-6">
+    <div class="w-[90%] mx-auto px-4 py-16 my-8 text-center glass-card rounded-3xl max-w-2xl">
+        <div class="inline-flex p-4 glass-pill rounded-2xl mb-6">
             <i data-lucide="film" class="w-16 h-16 text-brand-red"></i>
         </div>
         <h2 class="text-3xl font-extrabold text-white mb-3">Your Cinema Library is Empty</h2>
@@ -189,7 +189,7 @@
                 </h2>
                 <div class="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
                     <!-- Personal View Toggle (Available to all users, only affects their own browser) -->
-                    <div class="inline-flex items-center bg-brand-surface border border-brand-border rounded-lg p-0.5 text-[11px]">
+                    <div class="inline-flex items-center glass-pill rounded-xl p-0.5 text-[11px]">
                         <form method="POST" action="/movies/view-sort" class="inline">
                             <input type="hidden" name="redirect_to" value="/">
                             <input type="hidden" name="mode" value="recently_added">

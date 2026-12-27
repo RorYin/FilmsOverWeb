@@ -36,15 +36,15 @@
 {% block content %}
 <div class="relative pb-20">
 
-    <!-- Hero Backdrop Banner -->
-    <div class="relative w-full h-[38vh] sm:h-[50vh] min-h-[260px] sm:min-h-[380px] max-h-[550px] overflow-hidden">
-        <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}" class="w-full h-full object-cover object-center filter brightness-75">
+    <!-- Hero Backdrop Banner (16:9 Showcase) -->
+    <div class="detail-hero-backdrop">
+        <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}" class="filter brightness-90">
         <div class="hero-overlay-top"></div>
         <div class="hero-overlay-bottom"></div>
     </div>
 
-    <!-- Main Content Container overlapping backdrop -->
-    <div class="w-full sm:w-[90%] max-w-[1850px] mx-auto px-4 sm:px-6 lg:px-8 -mt-28 sm:-mt-44 relative z-10">
+    <!-- Main Content Container gently overlapping bottom edge of 16:9 backdrop -->
+    <div class="w-full sm:w-[90%] max-w-[1850px] mx-auto px-3 sm:px-6 lg:px-8 detail-content-overlap">
 
         <!-- Top Banner for Shared Movie Screening -->
         {% if is_share_page %}
@@ -89,31 +89,31 @@
             {% endif %}
         {% endif %}
 
-        <div class="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
+        <div class="flex flex-col md:flex-row gap-5 md:gap-8 items-start">
             
             <!-- Poster Column -->
-            <div class="w-44 sm:w-64 flex-none mx-auto md:mx-0">
-                <div class="movie-poster-box rounded-2xl overflow-hidden border-2 border-brand-border shadow-2xl bg-brand-surface relative">
+            <div class="w-40 sm:w-56 md:w-64 flex-none mx-auto md:mx-0">
+                <div class="movie-poster-box rounded-2xl overflow-hidden glass-card shadow-2xl relative">
                     <img src="{{ movie.poster_path }}" alt="{{ movie.title }}" class="w-full h-full object-cover">
                     
                     {% if movie.rating > 0 %}
-                    <div class="absolute top-3 right-3 bg-black/80 backdrop-blur text-amber-400 font-extrabold text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1 shadow-lg">
-                        <i data-lucide="star" class="w-4 h-4 fill-current"></i>
+                    <div class="absolute top-3 right-3 glass-pill bg-black/75 text-amber-400 font-extrabold text-xs sm:text-sm px-2.5 py-1 rounded-lg flex items-center space-x-1 shadow-lg">
+                        <i data-lucide="star" class="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-current"></i>
                         <span>{{ movie.rating }}</span>
                     </div>
                     {% endif %}
                 </div>
 
-                <!-- Primary Play Action in Poster Column -->
-                <div class="mt-5 space-y-2.5">
+                <!-- Poster Column Controls (Play on mobile, Qualities & Admin Tools on all sizes) -->
+                <div class="mt-4 space-y-2.5">
                     {% if is_share_page and not is_unlocked %}
-                    <button type="button" onclick="openPinModal()" class="w-full bg-brand-red hover:bg-brand-redHover text-black py-3.5 px-4 rounded-xl font-black text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition transform hover:scale-[1.02] cursor-pointer">
-                        <i data-lucide="lock" class="w-5 h-5"></i>
+                    <button type="button" onclick="openPinModal()" class="w-full md:hidden bg-brand-red hover:bg-brand-redHover text-black py-3 px-4 rounded-xl font-black text-sm text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition cursor-pointer">
+                        <i data-lucide="lock" class="w-4 h-4"></i>
                         <span>Enter PIN to Play</span>
                     </button>
                     {% else %}
-                    <a href="/watch/{{ default_playable_target or (movie.gdrive_file_id if is_share_page else movie.id) }}{% if is_share_page and share_token %}?share_token={{ share_token }}{% endif %}" class="w-full bg-brand-red hover:bg-brand-redHover text-black py-3.5 px-4 rounded-xl font-black text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition transform hover:scale-[1.02]">
-                        <i data-lucide="play" class="w-5 h-5 fill-current"></i>
+                    <a href="/watch/{{ default_playable_target or (movie.gdrive_file_id if is_share_page else movie.id) }}{% if is_share_page and share_token %}?share_token={{ share_token }}{% endif %}" class="w-full md:hidden bg-brand-red hover:bg-brand-redHover text-black py-3 px-4 rounded-xl font-black text-sm text-center flex items-center justify-center space-x-2 shadow-xl shadow-brand-red/30 transition">
+                        <i data-lucide="play" class="w-4 h-4 fill-current"></i>
                         <span>
                             {% if progress and progress.position_seconds > 10 and not progress.completed %}
                             Resume Playback
@@ -127,18 +127,18 @@
                     {% endif %}
 
                     {% if movie.trailer_url %}
-                    <a href="{{ movie.trailer_url }}" target="_blank" rel="noopener noreferrer" class="w-full backdrop-blur-md bg-white/10 hover:bg-white/20 border border-white/20 hover:border-white/40 text-white py-3 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 shadow-lg shadow-black/25 transition-all duration-200 transform hover:scale-[1.02]" title="Watch Official Trailer on YouTube">
+                    <a href="{{ movie.trailer_url }}" target="_blank" rel="noopener noreferrer" class="w-full md:hidden glass-pill text-white py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition">
                         <i data-lucide="youtube" class="w-4 h-4 text-red-500 fill-current"></i>
                         <span>Watch Official Trailer</span>
                     </a>
                     {% endif %}
 
                     {% if quality_versions and quality_versions|length > 1 and not is_share_page %}
-                    <div class="pt-2">
-                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">Available Qualities in Drive:</span>
+                    <div class="pt-1 glass-card rounded-xl p-3">
+                        <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">Available Qualities</span>
                         <div class="flex flex-col gap-1.5">
                             {% for q in quality_versions %}
-                            <a href="/watch/{{ q.id }}?select=explicit" class="px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between border transition {% if (default_playable and q.id == default_playable.id) or (not default_playable and q.is_active) %}bg-brand-red/15 text-white border-brand-red/60 shadow-md{% else %}bg-slate-800/80 text-slate-300 border-slate-700/80 hover:border-slate-500 hover:text-white{% endif %}">
+                            <a href="/watch/{{ q.id }}?select=explicit" class="px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-between border transition {% if (default_playable and q.id == default_playable.id) or (not default_playable and q.is_active) %}bg-brand-red/15 text-white border-brand-red/60 shadow-md{% else %}bg-white/5 text-slate-300 border-white/10 hover:border-white/25 hover:text-white{% endif %}">
                                 <div class="flex items-center space-x-2">
                                     <i data-lucide="play" class="w-3.5 h-3.5 {% if (default_playable and q.id == default_playable.id) or (not default_playable and q.is_active) %}text-brand-red fill-current{% else %}text-slate-400{% endif %}"></i>
                                     <span>{{ q.resolution }}</span>
@@ -153,18 +153,18 @@
                     {% endif %}
 
                     {% if progress and progress.position_seconds > 10 and not progress.completed %}
-                    <div class="text-center text-xs text-slate-400">
+                    <div class="text-center text-xs text-slate-300 glass-pill rounded-lg py-1.5 px-3">
                         Saved point: {{ (progress.position_seconds / 60)|int }}m {{ (progress.position_seconds % 60)|int }}s
                     </div>
                     {% endif %}
 
-                    {# Share Movie Button 1 (Poster Column) - SuperAdmin Only #}
+                    {# Share & Drive Buttons (Poster Column) - SuperAdmin Only #}
                     {% if user.role == 'superadmin' and not is_share_page %}
-                    <button type="button" onclick="openSuperAdminShareModal()" class="w-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Generate 48h single-use PIN share link">
+                    <button type="button" onclick="openSuperAdminShareModal()" class="w-full glass-pill bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Generate 48h single-use PIN share link">
                         <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i>
                         <span>Share Movie</span>
                     </button>
-                    <a href="https://drive.google.com/file/d/{{ movie.gdrive_file_id }}/view" target="_blank" rel="noopener noreferrer" class="w-full bg-slate-800/90 hover:bg-slate-700 text-brand-blue border border-brand-blue/30 hover:border-brand-blue/70 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm" title="SuperAdmin: View original file in Google Drive">
+                    <a href="https://drive.google.com/file/d/{{ movie.gdrive_file_id }}/view" target="_blank" rel="noopener noreferrer" class="w-full glass-pill text-brand-blue border border-brand-blue/30 hover:border-brand-blue/70 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm" title="SuperAdmin: View original file in Google Drive">
                         <i data-lucide="external-link" class="w-4 h-4 text-brand-blue"></i>
                         <span>Open in Google Drive</span>
                     </a>
@@ -172,7 +172,7 @@
 
                     {# Admin Fix TMDB Match / Manual Edit Button (Poster Column) - Admin & SuperAdmin Only #}
                     {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
-                    <button type="button" onclick="openAdminMovieModal()" class="w-full bg-slate-800/90 hover:bg-slate-700 text-sky-300 border border-brand-blue/40 hover:border-brand-blue py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Fix wrong TMDB match or enter poster and details manually">
+                    <button type="button" onclick="openAdminMovieModal()" class="w-full glass-pill text-sky-300 border border-brand-blue/40 hover:border-brand-blue py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Fix wrong TMDB match or enter poster and details manually">
                         <i data-lucide="sliders-horizontal" class="w-4 h-4 text-brand-blue"></i>
                         <span>Fix Match / Edit Info</span>
                     </button>
@@ -181,19 +181,19 @@
             </div>
 
             <!-- Details Column -->
-            <div class="flex-1 w-full min-w-0 space-y-6">
-                <!-- Title & Tagline -->
-                <div>
-                    <div class="flex flex-wrap items-center gap-2 mb-2.5">
-                        <span class="bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+            <div class="flex-1 w-full min-w-0 space-y-5">
+                <!-- Title, Metadata Pills & Primary Actions -->
+                <div class="glass-card rounded-2xl p-4 sm:p-6 space-y-4">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="glass-pill text-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {{ movie.year or 'Movie' }}
                         </span>
-                        <span class="bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold px-2.5 py-0.5 rounded-full">
+                        <span class="glass-pill text-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {{ movie.duration }} min
                         </span>
 
                         {% if movie.original_language %}
-                        <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-0.5 rounded-full flex items-center space-x-1.5 shadow-sm shadow-amber-500/10">
+                        <span class="glass-pill bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-0.5 rounded-full flex items-center space-x-1.5">
                             <i data-lucide="languages" class="w-3.5 h-3.5 text-amber-400"></i>
                             <span>Original: {{ movie.original_language }}</span>
                         </span>
@@ -202,11 +202,11 @@
                         {% if movie.genres %}
                             {% for g in movie.genres.split(',') %}
                                 {% if is_share_page or user.is_shared %}
-                                <span class="bg-slate-800/80 border border-slate-700/80 text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                <span class="glass-pill text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full">
                                     {{ g.strip() }}
                                 </span>
                                 {% else %}
-                                <a href="/movies?genre={{ g.strip() }}" class="bg-slate-800/80 border border-slate-700/80 hover:border-slate-500 text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full transition hover:text-white">
+                                <a href="/movies?genre={{ g.strip()|urlencode }}" class="glass-pill text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full transition hover:text-white">
                                     {{ g.strip() }}
                                 </a>
                                 {% endif %}
@@ -214,16 +214,16 @@
                         {% endif %}
                     </div>
 
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="min-w-0">
-                            <h1 class="text-2xl sm:text-5xl font-black text-white tracking-tight leading-tight break-words">
+                            <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight break-words">
                                 {{ movie.title }}
                             </h1>
                             {% if movie.tagline %}
-                            <p class="text-slate-400 italic text-sm sm:text-base mt-1">"{{ movie.tagline }}"</p>
+                            <p class="text-slate-300 italic text-xs sm:text-sm mt-1.5">"{{ movie.tagline }}"</p>
                             {% endif %}
                         </div>
-                        <div class="flex flex-wrap items-center gap-2.5">
+                        <div class="hidden md:flex flex-wrap items-center gap-2.5 shrink-0">
                             {% if is_share_page and not is_unlocked %}
                             <button type="button" onclick="openPinModal()" class="inline-flex items-center space-x-2 bg-brand-red hover:bg-brand-redHover text-black px-5 py-2.5 rounded-xl font-extrabold text-sm shadow-lg shadow-brand-red/30 transition transform hover:scale-105 cursor-pointer">
                                 <i data-lucide="lock" class="w-4 h-4"></i>
@@ -237,128 +237,132 @@
                             {% endif %}
 
                             {% if movie.trailer_url %}
-                            <a href="{{ movie.trailer_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center space-x-2 backdrop-blur-md bg-white/10 hover:bg-white/20 border border-white/20 hover:border-white/40 text-white px-4 py-2.5 rounded-xl font-bold text-sm shadow-lg shadow-black/25 transition-all duration-200 transform hover:scale-105" title="Watch official trailer on YouTube">
+                            <a href="{{ movie.trailer_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center space-x-2 glass-pill text-white px-4 py-2.5 rounded-xl font-bold text-sm transition transform hover:scale-105" title="Watch official trailer on YouTube">
                                 <i data-lucide="youtube" class="w-4 h-4 text-red-500 fill-current"></i>
                                 <span>Watch Trailer</span>
                             </a>
                             {% endif %}
-
-                            {# Share Movie Button 2 (Header Next to Play) - SuperAdmin Only #}
-                            {% if user.role == 'superadmin' and not is_share_page %}
-                            <button type="button" onclick="openSuperAdminShareModal()" class="inline-flex items-center space-x-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-md transition transform hover:scale-105 cursor-pointer" title="Generate 48h single-use PIN share link">
-                                <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i>
-                                <span>Share</span>
-                            </button>
-                            {% endif %}
-
-                            {# Admin Fix Match / Edit Info Button (Header Next to Play) - Admin & SuperAdmin Only #}
-                            {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
-                            <button type="button" onclick="openAdminMovieModal()" class="inline-flex items-center space-x-2 bg-brand-blue/20 hover:bg-brand-blue/30 text-sky-300 border border-brand-blue/50 px-4 py-2.5 rounded-xl font-extrabold text-sm shadow-md transition transform hover:scale-105 cursor-pointer" title="Fix wrong TMDB match or enter poster and details manually">
-                                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-brand-blue"></i>
-                                <span>Edit Info</span>
-                            </button>
-                            {% endif %}
                         </div>
+                    </div>
+
+                    <!-- Clean Synopsis inside same glass block -->
+                    <div class="pt-3 border-t border-white/10 space-y-1.5">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
+                        <p class="text-slate-200 text-sm sm:text-base leading-relaxed">
+                            {{ movie.overview }}
+                        </p>
                     </div>
                 </div>
 
-                <!-- Overview -->
-                <div class="space-y-2">
-                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
-                    <p class="text-slate-200 text-sm sm:text-base leading-relaxed bg-brand-surface/40 p-4 rounded-xl border border-brand-border/60">
-                        {{ movie.overview }}
-                    </p>
-                </div>
-
-                <!-- Cast & Crew Rows (Row 1: Director & Crew, Row 2: Starring Cast) -->
+                <!-- Collapsible Cast & Crew Card (Closed by Default for clean layout) -->
                 {% if credits_data and (credits_data.directors or credits_data.cast) %}
-                <div class="space-y-5 pt-1">
-                    
-                    <!-- Row 1: Director & Crew -->
-                    {% if credits_data.directors %}
-                    <div class="space-y-2.5">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
-                            <i data-lucide="clapperboard" class="w-3.5 h-3.5 text-amber-400/90"></i>
-                            <span>Director & Crew</span>
-                        </h3>
-                        <div class="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-2 pt-1 scrollbar-thin scrollbar-thumb-slate-700/60 scrollbar-track-transparent">
-                            {% for person in credits_data.directors %}
-                            <div class="flex flex-col items-center flex-none w-24 sm:w-28 text-center group">
-                                <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border border-slate-700/80 bg-gradient-to-br from-slate-800 to-slate-900 shadow-md group-hover:border-slate-500 transition-all duration-200">
-                                    {% if person.profile_path %}
-                                    <img src="{{ person.profile_path }}" alt="{{ person.name }}" class="w-full h-full object-cover rounded-full" loading="lazy">
-                                    {% else %}
-                                    <div class="w-full h-full flex items-center justify-center text-slate-300 font-bold text-base rounded-full">
-                                        {{ person.name[:2]|upper }}
-                                    </div>
-                                    {% endif %}
-                                </div>
-                                <div class="mt-2 text-center w-full px-1">
-                                    <span class="text-xs font-medium text-slate-200 block truncate" title="{{ person.name }}">{{ person.name }}</span>
-                                    <span class="text-[11px] text-amber-400/90 font-normal block truncate" title="{{ person.job or 'Director' }}">({{ person.job or 'Director' }})</span>
-                                </div>
+                <div class="glass-card rounded-2xl overflow-hidden transition">
+                    <button type="button" onclick="toggleCastCrew()" class="w-full flex items-center justify-between gap-2 p-3.5 sm:p-4 hover:bg-white/5 transition group cursor-pointer text-left">
+                        <div class="flex items-center space-x-3 min-w-0">
+                            <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 flex-none">
+                                <i data-lucide="users" class="w-4 h-4"></i>
                             </div>
-                            {% endfor %}
-                        </div>
-                    </div>
-                    {% endif %}
-
-                    <!-- Row 2: Starring Cast -->
-                    {% if credits_data.cast %}
-                    <div class="space-y-2.5">
-                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
-                            <i data-lucide="users" class="w-3.5 h-3.5 text-slate-400"></i>
-                            <span>Starring Cast</span>
-                        </h3>
-                        <div class="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-2 pt-1 scrollbar-thin scrollbar-thumb-slate-700/60 scrollbar-track-transparent">
-                            {% for actor in credits_data.cast %}
-                            <div class="flex flex-col items-center flex-none w-24 sm:w-28 text-center group">
-                                <div class="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border border-slate-700/80 bg-gradient-to-br from-slate-800 to-slate-900 shadow-md group-hover:border-slate-500 transition-all duration-200">
-                                    {% if actor.profile_path %}
-                                    <img src="{{ actor.profile_path }}" alt="{{ actor.name }}" class="w-full h-full object-cover rounded-full" loading="lazy">
-                                    {% else %}
-                                    <div class="w-full h-full flex items-center justify-center text-slate-300 font-bold text-base rounded-full">
-                                        {{ actor.name[:2]|upper }}
-                                    </div>
-                                    {% endif %}
-                                </div>
-                                <div class="mt-2 text-center w-full px-1">
-                                    <span class="text-xs font-medium text-slate-200 block truncate" title="{{ actor.name }}">{{ actor.name }}</span>
-                                    <span class="text-[11px] text-slate-400 font-normal block truncate" title="{{ actor.character or '' }}">
-                                        {% if actor.character %}({{ actor.character }}){% else %}&nbsp;{% endif %}
-                                    </span>
-                                </div>
+                            <div class="min-w-0">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-200 group-hover:text-white transition block">
+                                    Cast &amp; Crew
+                                </span>
+                                <span class="text-[11px] text-slate-400 truncate block">
+                                    {% if movie.director %}Dir: {{ movie.director }}{% if movie.cast %} &bull; {{ movie.cast }}{% endif %}{% elif movie.cast %}{{ movie.cast }}{% else %}View directors, writers &amp; starring cast{% endif %}
+                                </span>
                             </div>
-                            {% endfor %}
                         </div>
-                    </div>
-                    {% endif %}
+                        <div class="flex items-center space-x-1.5 text-slate-400 group-hover:text-white transition shrink-0">
+                            <span id="cast-crew-toggle-hint" class="text-[11px] font-semibold text-slate-400 group-hover:text-white">Show</span>
+                            <i data-lucide="chevron-down" id="cast-crew-chevron" class="w-4 h-4 transition-transform duration-300"></i>
+                        </div>
+                    </button>
 
+                    <div id="cast-crew-content" class="hidden border-t border-white/10 p-4 sm:p-5 bg-black/20 space-y-5">
+                        <!-- Row 1: Director & Crew -->
+                        {% if credits_data.directors %}
+                        <div class="space-y-2.5">
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
+                                <i data-lucide="clapperboard" class="w-3.5 h-3.5 text-amber-400/90"></i>
+                                <span>Director & Crew</span>
+                            </h3>
+                            <div class="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-2 pt-1 scrollbar-thin scrollbar-thumb-slate-700/60 scrollbar-track-transparent">
+                                {% for person in credits_data.directors %}
+                                <div class="flex flex-col items-center flex-none w-20 sm:w-24 text-center group">
+                                    <div class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border border-white/15 bg-gradient-to-br from-slate-800 to-slate-900 shadow-md group-hover:border-white/40 transition-all duration-200">
+                                        {% if person.profile_path %}
+                                        <img src="{{ person.profile_path }}" alt="{{ person.name }}" class="w-full h-full object-cover rounded-full" loading="lazy">
+                                        {% else %}
+                                        <div class="w-full h-full flex items-center justify-center text-slate-300 font-bold text-sm rounded-full">
+                                            {{ person.name[:2]|upper }}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="mt-2 text-center w-full px-1">
+                                        <span class="text-xs font-medium text-slate-200 block truncate" title="{{ person.name }}">{{ person.name }}</span>
+                                        <span class="text-[11px] text-amber-400/90 font-normal block truncate" title="{{ person.job or 'Director' }}">({{ person.job or 'Director' }})</span>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+
+                        <!-- Row 2: Starring Cast -->
+                        {% if credits_data.cast %}
+                        <div class="space-y-2.5">
+                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 flex items-center space-x-1.5">
+                                <i data-lucide="users" class="w-3.5 h-3.5 text-slate-400"></i>
+                                <span>Starring Cast</span>
+                            </h3>
+                            <div class="flex items-start gap-4 sm:gap-5 overflow-x-auto pb-2 pt-1 scrollbar-thin scrollbar-thumb-slate-700/60 scrollbar-track-transparent">
+                                {% for actor in credits_data.cast %}
+                                <div class="flex flex-col items-center flex-none w-20 sm:w-24 text-center group">
+                                    <div class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full overflow-hidden border border-white/15 bg-gradient-to-br from-slate-800 to-slate-900 shadow-md group-hover:border-white/40 transition-all duration-200">
+                                        {% if actor.profile_path %}
+                                        <img src="{{ actor.profile_path }}" alt="{{ actor.name }}" class="w-full h-full object-cover rounded-full" loading="lazy">
+                                        {% else %}
+                                        <div class="w-full h-full flex items-center justify-center text-slate-300 font-bold text-sm rounded-full">
+                                            {{ actor.name[:2]|upper }}
+                                        </div>
+                                        {% endif %}
+                                    </div>
+                                    <div class="mt-2 text-center w-full px-1">
+                                        <span class="text-xs font-medium text-slate-200 block truncate" title="{{ actor.name }}">{{ actor.name }}</span>
+                                        <span class="text-[11px] text-slate-400 font-normal block truncate" title="{{ actor.character or '' }}">
+                                            {% if actor.character %}({{ actor.character }}){% else %}&nbsp;{% endif %}
+                                        </span>
+                                    </div>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
                 </div>
                 {% endif %}
 
                 <!-- Collapsible Google Drive Source Specs & Video Info (Closed by Default) -->
-                <div class="bg-brand-surface/70 border border-brand-border rounded-xl overflow-hidden transition">
-                    <button type="button" onclick="toggleDriveSpecs()" class="w-full flex items-center justify-between gap-2 p-3.5 sm:p-4 hover:bg-slate-800/40 transition group cursor-pointer text-left">
+                <div class="glass-card rounded-2xl overflow-hidden transition">
+                    <button type="button" onclick="toggleDriveSpecs()" class="w-full flex items-center justify-between gap-2 p-3.5 sm:p-4 hover:bg-white/5 transition group cursor-pointer text-left">
                         <div class="flex items-center space-x-3 min-w-0">
-                            <div class="w-8 h-8 rounded-lg bg-brand-blue/10 border border-brand-blue/30 flex items-center justify-center text-brand-blue flex-none group-hover:bg-brand-blue/20 transition">
+                            <div class="w-8 h-8 rounded-lg bg-brand-blue/15 border border-brand-blue/30 flex items-center justify-center text-brand-blue flex-none">
                                 <i data-lucide="info" class="w-4 h-4"></i>
                             </div>
                             <div class="min-w-0">
-                                <span class="text-xs font-bold uppercase tracking-wider text-slate-300 group-hover:text-white transition flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-200 group-hover:text-white transition flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                     <span>Google Drive Source & Video Specs</span>
-                                    <span class="text-[10px] lowercase text-slate-500 font-mono">({{ movie.resolution or 'HD' }}, {{ movie.codec }})</span>
+                                    <span class="text-[10px] lowercase text-slate-400 font-mono">({{ movie.resolution or 'HD' }}, {{ movie.codec }})</span>
                                 </span>
-                                <span class="text-[11px] text-slate-500 block">Streaming mode, file size, codec & drive file details</span>
+                                <span class="text-[11px] text-slate-400 block">Streaming mode, file size, codec & drive file details</span>
                             </div>
                         </div>
                         <div class="flex items-center space-x-1.5 text-slate-400 group-hover:text-white transition shrink-0">
-                            <span id="specs-toggle-hint" class="text-[11px] font-semibold text-slate-500 group-hover:text-slate-400">Show</span>
+                            <span id="specs-toggle-hint" class="text-[11px] font-semibold text-slate-400 group-hover:text-white">Show</span>
                             <i data-lucide="chevron-down" id="specs-chevron" class="w-4 h-4 transition-transform duration-300"></i>
                         </div>
                     </button>
 
-                    <div id="drive-specs-content" class="hidden border-t border-brand-border/80 p-4 bg-slate-900/60 space-y-3">
+                    <div id="drive-specs-content" class="hidden border-t border-white/10 p-4 bg-black/20 space-y-3">
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                             <div class="min-w-0">
                                 <span class="text-slate-500 block text-[11px]">File Name</span>
@@ -1048,10 +1052,10 @@
     }
     {% endif %}
 
-    function toggleDriveSpecs() {
-        const content = document.getElementById('drive-specs-content');
-        const chevron = document.getElementById('specs-chevron');
-        const hint = document.getElementById('specs-toggle-hint');
+    function toggleAccordionSection(contentId, chevronId, hintId) {
+        const content = document.getElementById(contentId);
+        const chevron = document.getElementById(chevronId);
+        const hint = document.getElementById(hintId);
         if (!content) return;
         const isHidden = content.classList.contains('hidden');
         if (isHidden) {
@@ -1066,6 +1070,14 @@
         if (window.lucide) {
             lucide.createIcons();
         }
+    }
+
+    function toggleCastCrew() {
+        toggleAccordionSection('cast-crew-content', 'cast-crew-chevron', 'cast-crew-toggle-hint');
+    }
+
+    function toggleDriveSpecs() {
+        toggleAccordionSection('drive-specs-content', 'specs-chevron', 'specs-toggle-hint');
     }
 
     {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}

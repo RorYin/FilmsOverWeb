@@ -1,6 +1,6 @@
 <a href="/series/{{ series.id }}" class="group cursor-pointer block w-full movie-tile series-tile min-w-0" data-nav="tile" tabindex="0">
     <!-- Neat Rounded Corner Poster Tile matching movie-tile dimensions (Universal 2:3 aspect-ratio) -->
-    <div class="movie-poster-box relative aspect-[2/3] w-full rounded-xl sm:rounded-2xl overflow-hidden bg-slate-900 border border-brand-border/60 group-hover:border-slate-500 shadow-md group-hover:shadow-2xl group-hover:scale-105 transition-all duration-300">
+    <div class="movie-poster-box glass-card relative aspect-[2/3] w-full rounded-xl sm:rounded-2xl overflow-hidden group-hover:scale-105 transition-all duration-300">
         <img src="{{ series.poster_path or series.backdrop_path or '/static/img/poster-placeholder.png' }}" alt="{{ series.title }}" loading="lazy" class="w-full h-full object-cover">
         
         <!-- TV Series Badge -->

@@ -6,13 +6,13 @@
 <div class="w-full sm:w-[90%] mx-auto px-3 sm:px-4 py-6 sm:py-8">
 
     <!-- Header & Search -->
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-brand-border">
-        <div>
+    <div class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="min-w-0">
             <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Movie Catalog</h1>
             <p class="text-xs sm:text-sm text-slate-400 mt-1">
                 Showing {{ movies|length }} titles from connected Google Drive folders
                 {% if view_sort_mode == 'release_date' %}
-                <span class="ml-1.5 inline-block text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">Sorted by Release Date</span>
+                <span class="ml-1.5 inline-block text-[11px] font-semibold text-amber-300 glass-pill border border-amber-500/30 px-2 py-0.5 rounded-full">Sorted by Release Date</span>
                 {% endif %}
             </p>
         </div>
@@ -20,18 +20,18 @@
         <!-- Filter & Search Controls -->
         <div class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             <!-- Quick Personal View Toggle (Available to all users) -->
-            <div class="inline-flex items-center bg-brand-surface border border-brand-border rounded-lg p-0.5 text-xs shrink-0 self-start sm:self-auto">
+            <div class="inline-flex items-center glass-pill rounded-xl p-0.5 text-xs shrink-0 self-start sm:self-auto">
                 <form method="POST" action="/movies/view-sort" class="inline">
                     <input type="hidden" name="redirect_to" value="/movies{% if q or selected_genre or selected_codec %}?{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}{% endif %}{% endif %}">
                     <input type="hidden" name="mode" value="recently_added">
-                    <button type="submit" class="px-2.5 py-1.5 rounded-md font-semibold transition cursor-pointer {% if view_sort_mode != 'release_date' %}bg-brand-red text-black font-bold{% else %}text-slate-300 hover:text-white{% endif %}">
+                    <button type="submit" class="px-2.5 py-1.5 rounded-lg font-semibold transition cursor-pointer {% if view_sort_mode != 'release_date' %}bg-brand-red text-black font-bold{% else %}text-slate-300 hover:text-white{% endif %}">
                         Recently Added
                     </button>
                 </form>
                 <form method="POST" action="/movies/view-sort" class="inline">
                     <input type="hidden" name="redirect_to" value="/movies{% if q or selected_genre or selected_codec %}?{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}{% endif %}{% endif %}">
                     <input type="hidden" name="mode" value="release_date">
-                    <button type="submit" class="px-2.5 py-1.5 rounded-md font-semibold transition cursor-pointer {% if view_sort_mode == 'release_date' %}bg-brand-red text-black font-bold{% else %}text-slate-300 hover:text-white{% endif %}">
+                    <button type="submit" class="px-2.5 py-1.5 rounded-lg font-semibold transition cursor-pointer {% if view_sort_mode == 'release_date' %}bg-brand-red text-black font-bold{% else %}text-slate-300 hover:text-white{% endif %}">
                         Release Date
                     </button>
                 </form>
@@ -41,7 +41,7 @@
                 <!-- Search Query -->
                 <div class="flex items-center gap-1.5 w-full sm:w-auto">
                     <div class="relative flex-1 sm:w-60">
-                        <input type="text" name="q" placeholder="Filter titles, cast..." value="{{ q }}" class="bg-brand-surface border border-brand-border text-sm text-slate-200 rounded-lg pl-8 pr-7 py-2 focus:outline-none focus:border-brand-red w-full">
+                        <input type="text" name="q" placeholder="Filter titles, cast..." value="{{ q }}" class="glass-input text-sm text-slate-200 rounded-xl pl-8 pr-7 py-2 focus:outline-none focus:border-brand-red w-full">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-2.5 top-3"></i>
                         {% if q %}
                         <a href="/movies?{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}&{% endif %}sort={{ selected_sort }}" class="absolute right-2 top-2.5 text-slate-400 hover:text-white" title="Clear search">
@@ -49,13 +49,13 @@
                         </a>
                         {% endif %}
                     </div>
-                    <button type="submit" class="bg-brand-red hover:bg-brand-redHover text-black font-bold text-xs px-3 py-2.5 rounded-lg transition shrink-0 cursor-pointer" title="Search movies">
+                    <button type="submit" class="bg-brand-red hover:bg-brand-redHover text-black font-bold text-xs px-3.5 py-2.5 rounded-xl transition shrink-0 cursor-pointer" title="Search movies">
                         Search
                     </button>
                 </div>
 
                 <!-- Sort By -->
-                <select name="sort" onchange="this.form.submit()" class="bg-brand-surface border border-brand-border text-xs sm:text-sm text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-brand-red cursor-pointer w-full sm:w-auto">
+                <select name="sort" onchange="this.form.submit()" class="glass-input text-xs sm:text-sm text-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:border-brand-red cursor-pointer w-full sm:w-auto">
                     <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Recently Added</option>
                     <option value="release_date" {% if selected_sort in ['release_date', 'year'] %}selected{% endif %}>Release Date (Newest)</option>
                     <option value="rating" {% if selected_sort == 'rating' %}selected{% endif %}>Highest Rated</option>
@@ -74,7 +74,7 @@
 
     {% if user.role == 'superadmin' %}
     <!-- SuperAdmin Global Sort Order Control -->
-    <div class="mt-4 bg-brand-surface/70 border border-amber-500/30 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+    <div class="mt-4 glass-card border-amber-500/30 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
         <div class="flex items-center space-x-2 text-slate-300">
             <i data-lucide="shield-check" class="w-4 h-4 text-amber-400 shrink-0"></i>
             <span>
@@ -140,13 +140,13 @@
 
     <!-- Movies Grid -->
     {% if movies %}
-    <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-5 pt-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5 pt-4">
         {% for movie in movies %}
             {% include "components/movie_card.html" %}
         {% endfor %}
     </div>
     {% else %}
-    <div class="text-center py-20 bg-brand-surface/40 rounded-2xl border border-brand-border my-6">
+    <div class="text-center py-20 glass-card rounded-2xl my-6">
         <i data-lucide="search-x" class="w-12 h-12 text-slate-500 mx-auto mb-3"></i>
         <h3 class="text-lg font-bold text-white">No Movies Found</h3>
         <p class="text-sm text-slate-400 max-w-md mx-auto mt-1 mb-4">
