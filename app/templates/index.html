@@ -24,8 +24,12 @@
     <div id="hero-carousel" class="relative w-full h-[56vh] sm:h-[65vh] min-h-[400px] sm:min-h-[480px] max-h-[720px] overflow-hidden group">
         {% for movie in hero_movies %}
         <div class="hero-slide absolute inset-0 transition-opacity duration-1000 ease-in-out {% if loop.first %}opacity-100 pointer-events-auto z-10{% else %}opacity-0 pointer-events-none z-0{% endif %}" data-slide-index="{{ loop.index0 }}">
-            <!-- Backdrop Image -->
-            <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}" class="w-full h-full object-cover object-center filter brightness-90">
+            <!-- Layer 1: Smart Color-Matched Ambient Blur Fill -->
+            <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="" aria-hidden="true" class="hero-ambient-img">
+            <!-- Layer 2: Full-Vertical Backdrop (never cut vertically; horizontal edges blended cleanly) -->
+            <div class="hero-foreground-wrap">
+                <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}" class="hero-foreground-img" loading="{% if loop.first %}eager{% else %}lazy{% endif %}">
+            </div>
             <!-- Dark Vignette & Cinematic Overlays (Universal webOS & Modern Browsers) -->
             <div class="hero-overlay-top"></div>
             <div class="hero-overlay-left"></div>
@@ -270,6 +274,41 @@
         const nextBtn = document.getElementById('hero-next-btn');
         const carousel = document.getElementById('hero-carousel');
 
+        // Smartly adjust hero backdrop framing: preserve 100% of vertical image height,
+        // crop horizontally only if narrower than image, or feather edges smoothly on wide screens.
+        function updateHeroBackdropFraming() {
+            document.querySelectorAll('.hero-foreground-wrap').forEach(wrap => {
+                const img = wrap.querySelector('.hero-foreground-img');
+                if (!img) return;
+                const wrapW = wrap.clientWidth;
+                const wrapH = wrap.clientHeight;
+                if (!wrapW || !wrapH || !img.naturalWidth || !img.naturalHeight) return;
+
+                const renderedW = (img.naturalWidth / img.naturalHeight) * wrapH;
+                const spareW = wrapW - renderedW;
+
+                if (spareW > 24) {
+                    wrap.classList.add('hero-fit-wide');
+                    wrap.style.paddingRight = Math.min(56, Math.round(spareW * 0.1)) + 'px';
+                    img.classList.add('hero-feathered');
+                } else {
+                    wrap.classList.remove('hero-fit-wide');
+                    wrap.style.paddingRight = '';
+                    img.classList.remove('hero-feathered');
+                }
+            });
+        }
+
+        document.querySelectorAll('.hero-foreground-img').forEach(img => {
+            if (img.complete) {
+                updateHeroBackdropFraming();
+            } else {
+                img.addEventListener('load', updateHeroBackdropFraming, { once: true });
+            }
+        });
+        window.addEventListener('resize', updateHeroBackdropFraming);
+        updateHeroBackdropFraming();
+
         if (!slides.length || slides.length <= 1) return;
 
         let currentIndex = 0;
@@ -307,6 +346,8 @@
                     dot.className = 'hero-dot h-1.5 rounded-full transition-all duration-300 cursor-pointer w-2 bg-white/40 hover:bg-white/70';
                 }
             });
+
+            updateHeroBackdropFraming();
         }
 
         function startAutoCycle() {
