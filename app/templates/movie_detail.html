@@ -38,7 +38,7 @@
 
     <!-- Hero Backdrop Banner (16:9 Showcase) -->
     <div class="detail-hero-backdrop">
-        <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}" class="filter brightness-90">
+        <img src="{{ movie.backdrop_path or movie.poster_path }}" alt="{{ movie.title }}">
         <div class="hero-overlay-top"></div>
         <div class="hero-overlay-bottom"></div>
     </div>
@@ -182,8 +182,8 @@
 
             <!-- Details Column -->
             <div class="flex-1 w-full min-w-0 space-y-5">
-                <!-- Title, Metadata Pills & Primary Actions -->
-                <div class="glass-card rounded-2xl p-4 sm:p-6 space-y-4">
+                <!-- Title, Metadata Pills & Primary Actions floating cleanly over soft gradient -->
+                <div class="space-y-3">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="glass-pill text-slate-200 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                             {{ movie.year or 'Movie' }}
@@ -193,7 +193,7 @@
                         </span>
 
                         {% if movie.original_language %}
-                        <span class="glass-pill bg-amber-500/15 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-0.5 rounded-full flex items-center space-x-1.5">
+                        <span class="glass-pill bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-semibold px-3 py-0.5 rounded-full flex items-center space-x-1.5">
                             <i data-lucide="languages" class="w-3.5 h-3.5 text-amber-400"></i>
                             <span>Original: {{ movie.original_language }}</span>
                         </span>
@@ -202,11 +202,11 @@
                         {% if movie.genres %}
                             {% for g in movie.genres.split(',') %}
                                 {% if is_share_page or user.is_shared %}
-                                <span class="glass-pill text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full">
+                                <span class="glass-pill text-slate-200 text-xs font-medium px-2.5 py-0.5 rounded-full">
                                     {{ g.strip() }}
                                 </span>
                                 {% else %}
-                                <a href="/movies?genre={{ g.strip()|urlencode }}" class="glass-pill text-slate-300 text-xs font-medium px-2.5 py-0.5 rounded-full transition hover:text-white">
+                                <a href="/movies?genre={{ g.strip()|urlencode }}" class="glass-pill text-slate-200 text-xs font-medium px-2.5 py-0.5 rounded-full transition hover:text-white">
                                     {{ g.strip() }}
                                 </a>
                                 {% endif %}
@@ -216,11 +216,11 @@
 
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="min-w-0">
-                            <h1 class="text-2xl sm:text-4xl font-black text-white tracking-tight leading-tight break-words">
+                            <h1 class="text-2xl sm:text-5xl font-black text-white tracking-tight leading-tight break-words drop-shadow-md">
                                 {{ movie.title }}
                             </h1>
                             {% if movie.tagline %}
-                            <p class="text-slate-300 italic text-xs sm:text-sm mt-1.5">"{{ movie.tagline }}"</p>
+                            <p class="text-slate-300 italic text-xs sm:text-sm mt-1.5 drop-shadow">"{{ movie.tagline }}"</p>
                             {% endif %}
                         </div>
                         <div class="hidden md:flex flex-wrap items-center gap-2.5 shrink-0">
@@ -244,14 +244,14 @@
                             {% endif %}
                         </div>
                     </div>
+                </div>
 
-                    <!-- Clean Synopsis inside same glass block -->
-                    <div class="pt-3 border-t border-white/10 space-y-1.5">
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
-                        <p class="text-slate-200 text-sm sm:text-base leading-relaxed">
-                            {{ movie.overview }}
-                        </p>
-                    </div>
+                <!-- Synopsis Glass Card -->
+                <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-1.5">
+                    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Synopsis</h3>
+                    <p class="text-slate-200 text-sm sm:text-base leading-relaxed">
+                        {{ movie.overview }}
+                    </p>
                 </div>
 
                 <!-- Collapsible Cast & Crew Card (Closed by Default for clean layout) -->
