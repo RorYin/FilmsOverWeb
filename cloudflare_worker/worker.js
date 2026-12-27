@@ -24,7 +24,7 @@ export default {
         status: 204,
         headers: {
           "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+          "Access-Control-Allow-Methods": "GET, HEAD, PUT, POST, OPTIONS",
           "Access-Control-Allow-Headers": "*",
           "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges, Content-Type, Content-Disposition",
           "Cross-Origin-Resource-Policy": "cross-origin",
@@ -45,6 +45,84 @@ export default {
           "Content-Type": "text/plain",
         },
       });
+    }
+
+    // FilmsOverWeb JSON Database persistence endpoint backed by Cloudflare KV (FOW_DB)
+    if (url.pathname === "/db") {
+      const jsonHeaders = {
+        "Content-Type": "application/json",
+        "Access-Control-Allow-Origin": "*",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+      };
+
+      const configuredSecret = (env && env.DB_SECRET ? String(env.DB_SECRET) : "").trim();
+      if (!configuredSecret) {
+        return new Response(
+          JSON.stringify({ error: "DB_SECRET is not configured in Cloudflare Worker Variables/Secrets." }),
+          { status: 500, headers: jsonHeaders }
+        );
+      }
+
+      const providedSecret = (
+        request.headers.get("X-DB-Secret") ||
+        (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "")
+      ).trim();
+
+      if (!providedSecret || providedSecret !== configuredSecret) {
+        return new Response(
+          JSON.stringify({ error: "Unauthorized: invalid or missing DB secret." }),
+          { status: 401, headers: jsonHeaders }
+        );
+      }
+
+      if (!env || !env.FOW_DB) {
+        return new Response(
+          JSON.stringify({ error: "FOW_DB KV namespace binding is not configured on this Cloudflare Worker." }),
+          { status: 500, headers: jsonHeaders }
+        );
+      }
+
+      const kvKey = "films_over_web_db";
+
+      if (request.method === "GET") {
+        try {
+          const raw = await env.FOW_DB.get(kvKey);
+          if (!raw) {
+            return new Response(JSON.stringify({ record: null }), { status: 200, headers: jsonHeaders });
+          }
+          return new Response(JSON.stringify({ record: JSON.parse(raw) }), { status: 200, headers: jsonHeaders });
+        } catch (err) {
+          return new Response(
+            JSON.stringify({ error: "Failed to read database from Cloudflare KV", details: err.message }),
+            { status: 500, headers: jsonHeaders }
+          );
+        }
+      }
+
+      if (request.method === "PUT" || request.method === "POST") {
+        try {
+          const bodyText = await request.text();
+          if (!bodyText || !bodyText.trim()) {
+            return new Response(JSON.stringify({ error: "Empty database payload rejected." }), { status: 400, headers: jsonHeaders });
+          }
+          const parsed = JSON.parse(bodyText);
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            return new Response(JSON.stringify({ error: "Invalid JSON database object." }), { status: 400, headers: jsonHeaders });
+          }
+          await env.FOW_DB.put(kvKey, bodyText);
+          return new Response(
+            JSON.stringify({ success: true, bytes: bodyText.length }),
+            { status: 200, headers: jsonHeaders }
+          );
+        } catch (err) {
+          return new Response(
+            JSON.stringify({ error: "Failed to save database to Cloudflare KV", details: err.message }),
+            { status: 400, headers: jsonHeaders }
+          );
+        }
+      }
+
+      return new Response(JSON.stringify({ error: "Method not allowed" }), { status: 405, headers: jsonHeaders });
     }
 
     // 2. Extract Google Drive file_id from query (?file_id=... or ?id=...) or path (/stream/:id)

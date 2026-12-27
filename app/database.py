@@ -247,7 +247,18 @@ class JsonDatabase:
                 val = val[1:-1].strip()
             return val
 
+        cf_db_secret = _clean("CLOUDFLARE_DB_SECRET")
+        cf_db_url = _clean("CLOUDFLARE_DB_URL")
+        if not cf_db_url and cf_db_secret:
+            cf_db_url = _clean("CLOUDFLARE_WORKER_URL")
+        if cf_db_url:
+            cf_db_url = cf_db_url.rstrip("/")
+            if not cf_db_url.endswith("/db"):
+                cf_db_url = f"{cf_db_url}/db"
+
         return {
+            "cf_db_url": cf_db_url,
+            "cf_db_secret": cf_db_secret,
             "upstash_url": _clean("UPSTASH_REDIS_REST_URL"),
             "upstash_token": _clean("UPSTASH_REDIS_REST_TOKEN"),
             "jsonbin_id": _clean("JSONBIN_BIN_ID"),
@@ -256,7 +267,11 @@ class JsonDatabase:
 
     def _is_cloud_configured(self) -> bool:
         cfg = self._get_cloud_env()
-        return bool((cfg["upstash_url"] and cfg["upstash_token"]) or (cfg["jsonbin_id"] and cfg["jsonbin_key"]))
+        return bool(
+            (cfg["cf_db_url"] and cfg["cf_db_secret"])
+            or (cfg["upstash_url"] and cfg["upstash_token"])
+            or (cfg["jsonbin_id"] and cfg["jsonbin_key"])
+        )
 
     def _can_use_cloud(self) -> bool:
         if self._cloud_disabled:
@@ -267,13 +282,61 @@ class JsonDatabase:
         return self._is_cloud_configured()
 
     def _fetch_from_cloud(self) -> Optional[dict]:
-        """Fetches the latest database JSON from cloud storage (Upstash Redis or JSONBin) if configured."""
+        """Fetches the latest database JSON from cloud storage (Cloudflare KV, Upstash Redis, or JSONBin) if configured."""
         if not self._can_use_cloud():
             return None
 
         import time
         browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 FilmsOverWeb/1.0"
         cfg = self._get_cloud_env()
+
+        cf_db_url = cfg["cf_db_url"]
+        cf_db_secret = cfg["cf_db_secret"]
+        if cf_db_url and cf_db_secret:
+            try:
+                import urllib.request
+                req = urllib.request.Request(
+                    cf_db_url,
+                    headers={
+                        "X-DB-Secret": cf_db_secret,
+                        "User-Agent": browser_ua
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    res = json.loads(resp.read().decode("utf-8"))
+                    record = res.get("record")
+                    self._cloud_failure_count = 0
+                    self._last_cloud_error = None
+                    if record and isinstance(record, dict):
+                        print("[JSON_DB] Successfully loaded database from Cloudflare KV!")
+                        return record
+                    print("[JSON_DB] Cloudflare KV is empty (not initialized yet). Keeping local database.")
+                    return None
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                if e.code in (401, 403):
+                    self._cloud_disabled = True
+                    self._last_cloud_error = f"Cloudflare KV GET HTTP {e.code}: {err_body or e.reason}"
+                    print(f"[JSON_DB] Cloudflare KV credentials rejected (HTTP {e.code}: {err_body}). Cloud sync disabled.")
+                    return None
+                elif e.code == 429:
+                    self._cloud_cooldown_until = time.time() + 600
+                    self._last_cloud_error = f"Cloudflare KV GET HTTP 429 rate limit: {err_body}"
+                    print("[JSON_DB] Cloudflare KV rate limit reached (HTTP 429). Pausing cloud sync for 10 minutes.")
+                    return None
+                else:
+                    self._cloud_failure_count += 1
+                    self._last_cloud_error = f"Cloudflare KV GET HTTP {e.code}: {err_body or e.reason}"
+                    print(f"[JSON_DB] Cloud fetch error from Cloudflare KV: HTTP {e.code} {err_body}")
+            except Exception as e:
+                self._cloud_failure_count += 1
+                self._last_cloud_error = f"Cloudflare KV GET error: {e}"
+                print(f"[JSON_DB] Cloud fetch error from Cloudflare KV: {e}")
+
         upstash_url = cfg["upstash_url"]
         upstash_token = cfg["upstash_token"]
         if upstash_url and upstash_token:
@@ -451,7 +514,7 @@ class JsonDatabase:
     def push_cloud_now(self) -> Tuple[bool, str]:
         """Synchronously pushes the current database snapshot to configured cloud provider(s)."""
         if not self._is_cloud_configured():
-            return False, "No cloud provider configured (set JSONBIN_BIN_ID & JSONBIN_API_KEY or UPSTASH_REDIS_REST_*)."
+            return False, "No cloud provider configured (set CLOUDFLARE_DB_URL & CLOUDFLARE_DB_SECRET, UPSTASH_REDIS_REST_*, or JSONBIN_*)."
         self._cloud_disabled = False
         self._cloud_cooldown_until = 0.0
         self._cloud_failure_count = 0
@@ -465,6 +528,8 @@ class JsonDatabase:
         import time
         cfg = self._get_cloud_env()
         providers = []
+        if cfg["cf_db_url"] and cfg["cf_db_secret"]:
+            providers.append("Cloudflare KV")
         if cfg["upstash_url"] and cfg["upstash_token"]:
             providers.append("Upstash Redis")
         if cfg["jsonbin_id"] and cfg["jsonbin_key"]:
@@ -488,6 +553,8 @@ class JsonDatabase:
         import time
         browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 FilmsOverWeb/1.0"
         cfg = self._get_cloud_env()
+        cf_db_url = cfg["cf_db_url"]
+        cf_db_secret = cfg["cf_db_secret"]
         upstash_url = cfg["upstash_url"]
         upstash_token = cfg["upstash_token"]
         jsonbin_id = cfg["jsonbin_id"]
@@ -495,7 +562,51 @@ class JsonDatabase:
 
         pushed_any = False
 
-        if upstash_url and upstash_token:
+        if cf_db_url and cf_db_secret:
+            body = json.dumps(data, default=str).encode("utf-8")
+            payload_kb = round(len(body) / 1024.0, 2)
+            self._last_cloud_payload_kb = payload_kb
+            try:
+                import urllib.request
+                req = urllib.request.Request(
+                    cf_db_url,
+                    data=body,
+                    headers={
+                        "X-DB-Secret": cf_db_secret,
+                        "Content-Type": "application/json",
+                        "User-Agent": browser_ua
+                    },
+                    method="PUT"
+                )
+                with urllib.request.urlopen(req, timeout=15):
+                    pass
+                self._cloud_failure_count = 0
+                self._last_cloud_error = None
+                self._last_cloud_sync_at = utc_now()
+                pushed_any = True
+                print(f"[JSON_DB] Successfully pushed database to Cloudflare KV ({payload_kb} KB).")
+            except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                self._last_cloud_error = f"Cloudflare KV PUT HTTP {e.code} ({payload_kb} KB): {err_body or e.reason}"
+                if e.code in (401, 403):
+                    self._cloud_disabled = True
+                    print(f"[JSON_DB] Cloudflare KV credentials rejected (HTTP {e.code}, {payload_kb} KB): {err_body}. Cloud sync disabled.")
+                elif e.code == 429:
+                    self._cloud_cooldown_until = time.time() + 600
+                    print(f"[JSON_DB] Cloudflare KV rate limit reached (HTTP 429): {err_body}. Pausing cloud sync for 10 minutes.")
+                else:
+                    self._cloud_failure_count += 1
+                    print(f"[JSON_DB] Cloud sync error to Cloudflare KV ({payload_kb} KB): HTTP {e.code} {err_body}")
+            except Exception as e:
+                self._cloud_failure_count += 1
+                self._last_cloud_error = f"Cloudflare KV PUT error ({payload_kb} KB): {e}"
+                print(f"[JSON_DB] Cloud sync error to Cloudflare KV ({payload_kb} KB): {e}")
+
+        if upstash_url and upstash_token and not self._cloud_disabled:
             try:
                 import urllib.request
                 serialized = json.dumps(data, default=str)

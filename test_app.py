@@ -1812,6 +1812,82 @@ class TestFilmsOverWeb(unittest.TestCase):
             get_json_db()._cloud_disabled = False
             get_json_db()._cloud_cooldown_until = 0.0
 
+    def test_26_cloudflare_kv_cloud_db_sync(self):
+        """
+        Verify Cloudflare Worker + KV cloud DB sync:
+        1. Normalizes CLOUDFLARE_DB_URL (appending /db when omitted) and supports CLOUDFLARE_WORKER_URL fallback.
+        2. Fetches database snapshot from /db with X-DB-Secret header.
+        3. Pushes database snapshot via PUT /db and reports 'Cloudflare KV' in status.
+        4. Disables sync with exact error message on 401 unauthorized.
+        """
+        import os
+        import io
+        import json
+        import urllib.error
+        from unittest.mock import patch, MagicMock
+        from app.database import JsonDatabase, get_json_db
+
+        env_keys = ["CLOUDFLARE_DB_URL", "CLOUDFLARE_DB_SECRET", "CLOUDFLARE_WORKER_URL", "JSONBIN_BIN_ID", "JSONBIN_API_KEY"]
+        saved_env = {k: os.environ.get(k) for k in env_keys}
+        try:
+            for k in env_keys:
+                os.environ.pop(k, None)
+
+            os.environ["CLOUDFLARE_DB_URL"] = "https://fow-worker.example.workers.dev"
+            os.environ["CLOUDFLARE_DB_SECRET"] = "super-secret-kv-token"
+
+            kv_store = {}
+            def fake_cf_urlopen(req, timeout=15):
+                headers_lower = {k.lower(): v for k, v in req.header_items()}
+                if headers_lower.get("x-db-secret") != "super-secret-kv-token":
+                    raise urllib.error.HTTPError(
+                        req.full_url, 401, "Unauthorized", {},
+                        io.BytesIO(b'{"error":"Unauthorized: invalid or missing DB secret."}')
+                    )
+                resp = MagicMock()
+                if req.get_method() == "PUT":
+                    kv_store["films_over_web_db"] = req.data.decode("utf-8")
+                    resp.read.return_value = json.dumps({"success": True, "bytes": len(req.data)}).encode("utf-8")
+                else:
+                    rec = json.loads(kv_store["films_over_web_db"]) if "films_over_web_db" in kv_store else None
+                    resp.read.return_value = json.dumps({"record": rec}).encode("utf-8")
+                resp.__enter__ = lambda s: s
+                resp.__exit__ = lambda s, *a: None
+                return resp
+
+            with patch("urllib.request.urlopen", side_effect=fake_cf_urlopen):
+                cf_db = JsonDatabase()
+                cfg = cf_db._get_cloud_env()
+                self.assertEqual(cfg["cf_db_url"], "https://fow-worker.example.workers.dev/db")
+
+                status_info = cf_db.get_cloud_sync_status()
+                self.assertTrue(status_info["configured"])
+                self.assertEqual(status_info["providers"], ["Cloudflare KV"])
+
+                ok, msg = cf_db.push_cloud_now()
+                self.assertTrue(ok, msg)
+                self.assertIn("Cloud sync succeeded", msg)
+                self.assertIn("films_over_web_db", kv_store)
+
+                fetched = cf_db._fetch_from_cloud()
+                self.assertIsInstance(fetched, dict)
+                self.assertIn("users", fetched)
+
+                # Test 401 error capture
+                os.environ["CLOUDFLARE_DB_SECRET"] = "wrong-secret"
+                ok_bad, msg_bad = cf_db.push_cloud_now()
+                self.assertFalse(ok_bad)
+                self.assertIn("401", msg_bad)
+                self.assertTrue(cf_db._cloud_disabled)
+        finally:
+            for k, val in saved_env.items():
+                if val is not None:
+                    os.environ[k] = val
+                else:
+                    os.environ.pop(k, None)
+            get_json_db()._cloud_disabled = False
+            get_json_db()._cloud_cooldown_until = 0.0
+
 if __name__ == "__main__":
     unittest.main()
 

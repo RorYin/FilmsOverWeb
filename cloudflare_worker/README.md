@@ -27,6 +27,30 @@ By deploying this free Cloudflare Worker, all video stream traffic connects **di
 
 ---
 
+## 🗄️ Optional: Free 25 MB Cloud Database Persistence (Cloudflare Workers KV)
+
+You can use the **same Cloudflare Worker** to persist `films_over_web.json` (users, passwords, watch progress, manual edits, and catalog) across Render free-tier restarts with up to **25 MB** per value on the Free tier:
+
+1. **Create a KV Namespace**:
+   - In Cloudflare Dashboard → **Storage & Databases** → **KV** → **Create a namespace**.
+   - Name it e.g. `filmsoverweb-db`.
+2. **Bind the KV Namespace to your Worker**:
+   - Open your Worker → **Settings** → **Bindings** (or **Variables and Secrets**) → **Add** → **KV Namespace**.
+   - Set **Variable name** to **`FOW_DB`** (exact name required) and select `filmsoverweb-db`.
+3. **Add a Secret Key to your Worker**:
+   - In the same Worker **Settings** → **Variables and Secrets** → **Add** → **Secret** (or Text).
+   - Set **Variable name** to **`DB_SECRET`** (exact name required) and enter a long random secret password.
+4. **Deploy Updated Worker Code**:
+   - Ensure your Worker has the latest [`cloudflare_worker/worker.js`](./worker.js) deployed (with the `/db` route).
+5. **Configure Render Environment Variables**:
+   - `CLOUDFLARE_DB_URL`: `https://<your-worker-name>.<your-subdomain>.workers.dev/db`
+   - `CLOUDFLARE_DB_SECRET`: *(the exact same `DB_SECRET` value you set in Cloudflare)*
+   - Remove any old `JSONBIN_BIN_ID` / `JSONBIN_API_KEY` variables so JSONBin does not interfere.
+6. **Initial Push**:
+   - After Render restarts, log in as SuperAdmin → open `/superadmin/settings` → click **Sync DB to Cloud Now**.
+
+---
+
 ## 🎯 How It Works
 
 ```
