@@ -2,7 +2,7 @@ from __future__ import annotations
 import os
 import json
 import threading
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
 from datetime import datetime, timezone
 from pathlib import Path
 from app.config import settings
@@ -216,6 +216,10 @@ class JsonDatabase:
         self._cloud_sync_in_progress = False
         self._cloud_sync_timer = None
         self._cloud_dirty = False
+        self._has_local_writes = False
+        self._last_cloud_sync_at = None
+        self._last_cloud_error = None
+        self._last_cloud_payload_kb = None
 
         # Load local database immediately (takes <5ms, never blocks startup)
         self.load()
@@ -236,12 +240,23 @@ class JsonDatabase:
                 except Exception as e:
                     print(f"[JSON_DB] Warning seeding persistent database: {e}")
 
+    def _get_cloud_env(self) -> dict:
+        def _clean(name: str) -> str:
+            val = (os.getenv(name) or "").strip()
+            if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+                val = val[1:-1].strip()
+            return val
+
+        return {
+            "upstash_url": _clean("UPSTASH_REDIS_REST_URL"),
+            "upstash_token": _clean("UPSTASH_REDIS_REST_TOKEN"),
+            "jsonbin_id": _clean("JSONBIN_BIN_ID"),
+            "jsonbin_key": _clean("JSONBIN_API_KEY"),
+        }
+
     def _is_cloud_configured(self) -> bool:
-        upstash_url = os.getenv("UPSTASH_REDIS_REST_URL")
-        upstash_token = os.getenv("UPSTASH_REDIS_REST_TOKEN")
-        jsonbin_id = os.getenv("JSONBIN_BIN_ID")
-        jsonbin_key = os.getenv("JSONBIN_API_KEY")
-        return bool((upstash_url and upstash_token) or (jsonbin_id and jsonbin_key))
+        cfg = self._get_cloud_env()
+        return bool((cfg["upstash_url"] and cfg["upstash_token"]) or (cfg["jsonbin_id"] and cfg["jsonbin_key"]))
 
     def _can_use_cloud(self) -> bool:
         if self._cloud_disabled:
@@ -258,9 +273,9 @@ class JsonDatabase:
 
         import time
         browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 FilmsOverWeb/1.0"
-
-        upstash_url = os.getenv("UPSTASH_REDIS_REST_URL")
-        upstash_token = os.getenv("UPSTASH_REDIS_REST_TOKEN")
+        cfg = self._get_cloud_env()
+        upstash_url = cfg["upstash_url"]
+        upstash_token = cfg["upstash_token"]
         if upstash_url and upstash_token:
             try:
                 import urllib.request
@@ -271,25 +286,34 @@ class JsonDatabase:
                         "User-Agent": browser_ua
                     }
                 )
-                with urllib.request.urlopen(req, timeout=3) as resp:
+                with urllib.request.urlopen(req, timeout=5) as resp:
                     res = json.loads(resp.read().decode("utf-8"))
                     val = res.get("result")
                     if val:
                         self._cloud_failure_count = 0
+                        self._last_cloud_error = None
                         return json.loads(val) if isinstance(val, str) else val
             except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
                 if e.code in (401, 403):
                     self._cloud_disabled = True
+                    self._last_cloud_error = f"Upstash HTTP {e.code}: {err_body or e.reason}"
                     print(f"[JSON_DB] Upstash credentials rejected (HTTP {e.code}). Cloud sync disabled. Running on local JSON.")
                     return None
                 else:
                     self._cloud_failure_count += 1
+                    self._last_cloud_error = f"Upstash HTTP {e.code}: {err_body or e.reason}"
             except Exception as e:
                 self._cloud_failure_count += 1
+                self._last_cloud_error = f"Upstash fetch error: {e}"
                 print(f"[JSON_DB] Cloud fetch error from Upstash: {e}")
 
-        jsonbin_id = os.getenv("JSONBIN_BIN_ID")
-        jsonbin_key = os.getenv("JSONBIN_API_KEY")
+        jsonbin_id = cfg["jsonbin_id"]
+        jsonbin_key = cfg["jsonbin_key"]
         if jsonbin_id and jsonbin_key and not self._cloud_disabled:
             for key_header in ["X-Master-Key", "X-Access-Key"]:
                 try:
@@ -301,30 +325,40 @@ class JsonDatabase:
                             "User-Agent": browser_ua
                         }
                     )
-                    with urllib.request.urlopen(req, timeout=3) as resp:
+                    with urllib.request.urlopen(req, timeout=5) as resp:
                         res = json.loads(resp.read().decode("utf-8"))
                         record = res.get("record")
                         if record and isinstance(record, dict):
                             self._cloud_failure_count = 0
+                            self._last_cloud_error = None
                             print(f"[JSON_DB] Successfully loaded database from JSONBin using {key_header}!")
                             return record
                 except urllib.error.HTTPError as e:
-                    if e.code == 401 and key_header == "X-Master-Key":
+                    err_body = ""
+                    try:
+                        err_body = e.read().decode("utf-8", errors="replace").strip()
+                    except Exception:
+                        pass
+                    if e.code in (401, 403) and key_header == "X-Master-Key":
                         continue
                     if e.code in (401, 403):
                         self._cloud_disabled = True
-                        print(f"[JSON_DB] JSONBin credentials rejected (HTTP {e.code}). Cloud sync disabled permanently for this process. Running on local JSON.")
+                        self._last_cloud_error = f"JSONBin GET HTTP {e.code}: {err_body or e.reason}"
+                        print(f"[JSON_DB] JSONBin credentials rejected (HTTP {e.code}: {err_body}). Cloud sync disabled permanently for this process. Running on local JSON.")
                         return None
                     elif e.code == 429:
                         self._cloud_cooldown_until = time.time() + 600
+                        self._last_cloud_error = f"JSONBin GET HTTP 429 rate limit: {err_body}"
                         print("[JSON_DB] JSONBin rate limit reached (HTTP 429). Pausing cloud sync for 10 minutes.")
                         return None
                     else:
                         self._cloud_failure_count += 1
-                        print(f"[JSON_DB] Cloud fetch error from JSONBin ({key_header}): HTTP {e.code}")
+                        self._last_cloud_error = f"JSONBin GET HTTP {e.code}: {err_body or e.reason}"
+                        print(f"[JSON_DB] Cloud fetch error from JSONBin ({key_header}): HTTP {e.code} {err_body}")
                         break
                 except Exception as e:
                     self._cloud_failure_count += 1
+                    self._last_cloud_error = f"JSONBin GET error: {e}"
                     print(f"[JSON_DB] Cloud fetch error from JSONBin: {e}")
                     break
 
@@ -346,6 +380,9 @@ class JsonDatabase:
                     has_tables = any(k in cloud_data for k in ["users", "movies", "drive_folders", "movie_share_pins"])
                     if has_tables:
                         with self.lock:
+                            if self._has_local_writes:
+                                print("[JSON_DB] Skipping startup cloud overwrite because local writes already occurred.")
+                                return
                             for table_name, rows in cloud_data.items():
                                 model_cls = _REGISTERED_MODELS.get(table_name)
                                 if model_cls:
@@ -382,6 +419,13 @@ class JsonDatabase:
             self._cloud_sync_timer.daemon = True
             self._cloud_sync_timer.start()
 
+    def _snapshot_data(self) -> dict:
+        with self.lock:
+            data = {}
+            for table_name, objects in self.collections.items():
+                data[table_name] = [obj.to_dict() if hasattr(obj, "to_dict") else obj for obj in objects]
+            return data
+
     def _perform_cloud_push(self):
         if not self._can_use_cloud():
             return
@@ -391,9 +435,7 @@ class JsonDatabase:
                 return
             self._cloud_sync_in_progress = True
             self._cloud_dirty = False
-            data = {}
-            for table_name, objects in self.collections.items():
-                data[table_name] = [obj.to_dict() if hasattr(obj, "to_dict") else obj for obj in objects]
+        data = self._snapshot_data()
 
         def _push_worker():
             try:
@@ -406,21 +448,59 @@ class JsonDatabase:
 
         threading.Thread(target=_push_worker, daemon=True, name="CloudDbPush").start()
 
-    def _push_to_cloud(self, data: dict):
+    def push_cloud_now(self) -> Tuple[bool, str]:
+        """Synchronously pushes the current database snapshot to configured cloud provider(s)."""
+        if not self._is_cloud_configured():
+            return False, "No cloud provider configured (set JSONBIN_BIN_ID & JSONBIN_API_KEY or UPSTASH_REDIS_REST_*)."
+        self._cloud_disabled = False
+        self._cloud_cooldown_until = 0.0
+        self._cloud_failure_count = 0
+        data = self._snapshot_data()
+        ok = self._push_to_cloud(data)
+        if ok:
+            return True, f"Cloud sync succeeded ({self._last_cloud_payload_kb} KB pushed)."
+        return False, self._last_cloud_error or "Cloud sync failed."
+
+    def get_cloud_sync_status(self) -> dict:
+        import time
+        cfg = self._get_cloud_env()
+        providers = []
+        if cfg["upstash_url"] and cfg["upstash_token"]:
+            providers.append("Upstash Redis")
+        if cfg["jsonbin_id"] and cfg["jsonbin_key"]:
+            providers.append("JSONBin")
+        payload_bytes = len(json.dumps(self._snapshot_data(), default=str).encode("utf-8"))
+        return {
+            "configured": bool(providers),
+            "providers": providers,
+            "disabled": self._cloud_disabled,
+            "cooldown_active": time.time() < self._cloud_cooldown_until,
+            "payload_kb": round(payload_bytes / 1024.0, 2),
+            "last_sync_at": self._last_cloud_sync_at,
+            "last_error": self._last_cloud_error,
+            "jsonbin_id": cfg["jsonbin_id"],
+        }
+
+    def _push_to_cloud(self, data: dict) -> bool:
         if not self._can_use_cloud():
-            return
+            return False
 
         import time
         browser_ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 FilmsOverWeb/1.0"
-        upstash_url = os.getenv("UPSTASH_REDIS_REST_URL")
-        upstash_token = os.getenv("UPSTASH_REDIS_REST_TOKEN")
-        jsonbin_id = os.getenv("JSONBIN_BIN_ID")
-        jsonbin_key = os.getenv("JSONBIN_API_KEY")
+        cfg = self._get_cloud_env()
+        upstash_url = cfg["upstash_url"]
+        upstash_token = cfg["upstash_token"]
+        jsonbin_id = cfg["jsonbin_id"]
+        jsonbin_key = cfg["jsonbin_key"]
+
+        pushed_any = False
 
         if upstash_url and upstash_token:
             try:
                 import urllib.request
-                body = json.dumps(["SET", "films_over_web_db", json.dumps(data)]).encode("utf-8")
+                serialized = json.dumps(data, default=str)
+                body = json.dumps(["SET", "films_over_web_db", serialized]).encode("utf-8")
+                self._last_cloud_payload_kb = round(len(body) / 1024.0, 2)
                 req = urllib.request.Request(
                     upstash_url.rstrip("/"),
                     data=body,
@@ -431,24 +511,38 @@ class JsonDatabase:
                     },
                     method="POST"
                 )
-                with urllib.request.urlopen(req, timeout=3):
+                with urllib.request.urlopen(req, timeout=15):
                     pass
                 self._cloud_failure_count = 0
+                self._last_cloud_error = None
+                self._last_cloud_sync_at = utc_now()
+                pushed_any = True
+                print(f"[JSON_DB] Successfully pushed database to Upstash ({self._last_cloud_payload_kb} KB).")
             except urllib.error.HTTPError as e:
+                err_body = ""
+                try:
+                    err_body = e.read().decode("utf-8", errors="replace").strip()
+                except Exception:
+                    pass
+                self._last_cloud_error = f"Upstash PUT HTTP {e.code}: {err_body or e.reason}"
                 if e.code in (401, 403):
                     self._cloud_disabled = True
-                    print(f"[JSON_DB] Upstash credentials rejected (HTTP {e.code}). Cloud sync disabled.")
+                    print(f"[JSON_DB] Upstash credentials rejected (HTTP {e.code}: {err_body}). Cloud sync disabled.")
                 else:
                     self._cloud_failure_count += 1
+                    print(f"[JSON_DB] Cloud sync error to Upstash: HTTP {e.code} {err_body}")
             except Exception as e:
                 self._cloud_failure_count += 1
+                self._last_cloud_error = f"Upstash PUT error: {e}"
                 print(f"[JSON_DB] Cloud sync error to Upstash: {e}")
 
         if jsonbin_id and jsonbin_key and not self._cloud_disabled:
+            body = json.dumps(data, default=str).encode("utf-8")
+            payload_kb = round(len(body) / 1024.0, 2)
+            self._last_cloud_payload_kb = payload_kb
             for key_header in ["X-Master-Key", "X-Access-Key"]:
                 try:
                     import urllib.request
-                    body = json.dumps(data).encode("utf-8")
                     req = urllib.request.Request(
                         f"https://api.jsonbin.io/v3/b/{jsonbin_id}",
                         data=body,
@@ -459,32 +553,45 @@ class JsonDatabase:
                         },
                         method="PUT"
                     )
-                    with urllib.request.urlopen(req, timeout=3):
+                    with urllib.request.urlopen(req, timeout=15):
                         self._cloud_failure_count = 0
+                        self._last_cloud_error = None
+                        self._last_cloud_sync_at = utc_now()
+                        pushed_any = True
+                        print(f"[JSON_DB] Successfully pushed database to JSONBin ({payload_kb} KB) using {key_header}.")
                         break
                 except urllib.error.HTTPError as e:
-                    if e.code == 401 and key_header == "X-Master-Key":
+                    err_body = ""
+                    try:
+                        err_body = e.read().decode("utf-8", errors="replace").strip()
+                    except Exception:
+                        pass
+                    if e.code in (401, 403) and key_header == "X-Master-Key":
                         continue
+                    self._last_cloud_error = f"JSONBin PUT HTTP {e.code} ({payload_kb} KB): {err_body or e.reason}"
                     if e.code in (401, 403):
                         self._cloud_disabled = True
-                        print(f"[JSON_DB] JSONBin credentials rejected (HTTP {e.code}). Cloud sync disabled permanently for this process. Running on local JSON.")
+                        print(f"[JSON_DB] JSONBin credentials rejected (HTTP {e.code}, {payload_kb} KB): {err_body}. Cloud sync disabled permanently for this process. Running on local JSON.")
                         break
                     elif e.code == 429:
                         self._cloud_cooldown_until = time.time() + 600
-                        print("[JSON_DB] JSONBin rate limit reached (HTTP 429). Pausing cloud sync for 10 minutes.")
+                        print(f"[JSON_DB] JSONBin rate limit reached (HTTP 429): {err_body}. Pausing cloud sync for 10 minutes.")
                         break
                     else:
                         self._cloud_failure_count += 1
-                        print(f"[JSON_DB] Cloud sync error to JSONBin ({key_header}): HTTP {e.code}")
+                        print(f"[JSON_DB] Cloud sync error to JSONBin ({key_header}, {payload_kb} KB): HTTP {e.code} {err_body}")
                         break
                 except Exception as e:
                     self._cloud_failure_count += 1
-                    print(f"[JSON_DB] Cloud sync error to JSONBin: {e}")
+                    self._last_cloud_error = f"JSONBin PUT error ({payload_kb} KB): {e}"
+                    print(f"[JSON_DB] Cloud sync error to JSONBin ({payload_kb} KB): {e}")
                     break
 
         if self._cloud_failure_count >= 3:
             self._cloud_cooldown_until = time.time() + 600
             print("[JSON_DB] Cloud provider unreachable after 3 attempts. Pausing cloud sync for 10 minutes.")
+
+        return pushed_any
 
     def load(self):
         with self.lock:
@@ -572,6 +679,7 @@ class JsonDatabase:
             except Exception:
                 pass
 
+            self._has_local_writes = True
             self._schedule_cloud_sync()
 
     def get_collection(self, model_cls):

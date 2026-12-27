@@ -52,6 +52,49 @@
     </div>
     {% endif %}
 
+    {% if cloud_sync_result %}
+    <div class="{% if cloud_sync_result.success %}bg-emerald-500/10 border-emerald-500/30 text-emerald-300{% else %}bg-rose-500/10 border-rose-500/30 text-rose-300{% endif %} border px-4 py-3 rounded-xl text-xs flex items-center space-x-2">
+        <i data-lucide="{% if cloud_sync_result.success %}check-circle{% else %}alert-circle{% endif %}" class="w-4 h-4 flex-none"></i>
+        <span><strong>Cloud Sync Result:</strong> {{ cloud_sync_result.message }}</span>
+    </div>
+    {% endif %}
+
+    {% if cloud_sync_status %}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-surface/60 border border-brand-border px-4 sm:px-5 py-3 rounded-xl">
+        <div class="text-xs text-slate-300 space-y-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="font-bold text-white">Cloud Database Sync:</span>
+                {% if cloud_sync_status.configured %}
+                <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-sky-300 font-semibold">{{ cloud_sync_status.providers|join(', ') }}</span>
+                <span class="text-slate-400">Payload: <strong class="text-slate-200">{{ cloud_sync_status.payload_kb }} KB</strong></span>
+                {% if 'JSONBin' in cloud_sync_status.providers and cloud_sync_status.payload_kb > 100 %}
+                <span class="text-amber-300 font-bold">(Exceeds 100 KB JSONBin free tier limit!)</span>
+                {% endif %}
+                {% else %}
+                <span class="text-slate-400">Not configured (local JSON only)</span>
+                {% endif %}
+            </div>
+            {% if cloud_sync_status.last_error %}
+            <div class="text-rose-300 break-words">
+                <strong>Last Error:</strong> {{ cloud_sync_status.last_error }}
+            </div>
+            {% elif cloud_sync_status.last_sync_at %}
+            <div class="text-emerald-300">
+                Last cloud push succeeded at {{ cloud_sync_status.last_sync_at.strftime('%Y-%m-%d %H:%M:%S UTC') }}
+            </div>
+            {% endif %}
+        </div>
+        {% if cloud_sync_status.configured %}
+        <form method="POST" action="/superadmin/settings/sync-cloud" class="shrink-0">
+            <button type="submit" class="w-full sm:w-auto justify-center bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition cursor-pointer">
+                <i data-lucide="cloud-upload" class="w-3.5 h-3.5"></i>
+                <span>Sync DB to Cloud Now</span>
+            </button>
+        </form>
+        {% endif %}
+    </div>
+    {% endif %}
+
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-surface/60 border border-brand-border px-4 sm:px-5 py-3 rounded-xl">
         <div class="text-xs text-slate-300">
             <span class="font-bold text-white">TMDB Metadata Synchronization:</span>

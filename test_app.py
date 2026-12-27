@@ -1731,6 +1731,87 @@ class TestFilmsOverWeb(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_25_cloud_sync_status_and_jsonbin_diagnostics(self):
+        """
+        Verify JsonDatabase cloud sync hardening:
+        1. Env vars with whitespace/quotes are stripped.
+        2. JSONBin PUT tries X-Access-Key if X-Master-Key gets 403/401 and captures response body in last_error.
+        3. SuperAdmin settings page displays Cloud Database Sync status and /superadmin/settings/sync-cloud works.
+        """
+        import os
+        import io
+        import urllib.error
+        from unittest.mock import patch, MagicMock
+        from app.database import JsonDatabase, get_json_db
+
+        old_id = os.environ.get("JSONBIN_BIN_ID")
+        old_key = os.environ.get("JSONBIN_API_KEY")
+        try:
+            os.environ["JSONBIN_BIN_ID"] = '  "bin_test_123"  '
+            os.environ["JSONBIN_API_KEY"] = "  'key_test_456'  "
+
+            # Simulate X-Master-Key returning 403 and X-Access-Key succeeding on PUT
+            calls = []
+            def fake_urlopen(req, timeout=15):
+                calls.append((req.method, dict(req.header_items())))
+                if any(k.lower() == "x-master-key" for k in req.headers):
+                    raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(b'{"message":"Invalid master key"}'))
+                resp = MagicMock()
+                resp.read.return_value = b'{}'
+                resp.__enter__ = lambda s: s
+                resp.__exit__ = lambda s, *a: None
+                return resp
+
+            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                test_db = JsonDatabase()
+                cfg = test_db._get_cloud_env()
+                self.assertEqual(cfg["jsonbin_id"], "bin_test_123")
+                self.assertEqual(cfg["jsonbin_key"], "key_test_456")
+
+                ok, msg = test_db.push_cloud_now()
+                self.assertTrue(ok, msg)
+                self.assertIn("Cloud sync succeeded", msg)
+                self.assertGreaterEqual(len(calls), 2)
+
+            status_info = test_db.get_cloud_sync_status()
+            self.assertTrue(status_info["configured"])
+            self.assertIn("JSONBin", status_info["providers"])
+            self.assertIsNone(status_info["last_error"])
+            self.assertIsNotNone(status_info["last_sync_at"])
+
+            # Verify SuperAdmin settings page renders Cloud Database Sync card and sync-cloud endpoint works
+            db = SessionLocal()
+            admin_u = db.query(User).filter(User.email == "test@gmail.com").first()
+            if admin_u:
+                admin_u.must_change_password = False
+                db.commit()
+            db.close()
+
+            admin_client = TestClient(app)
+            admin_client.post("/login", data={"email": "test@gmail.com", "password": "1q2w3e4r5t", "next": "/"})
+
+            settings_page = admin_client.get("/superadmin/settings")
+            self.assertEqual(settings_page.status_code, 200)
+            self.assertIn("Cloud Database Sync", settings_page.text)
+            self.assertIn("Sync DB to Cloud Now", settings_page.text)
+
+            with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+                sync_res = admin_client.post("/superadmin/settings/sync-cloud")
+                self.assertEqual(sync_res.status_code, 200)
+                self.assertIn("Cloud Sync Result:", sync_res.text)
+                self.assertIn("Cloud sync succeeded", sync_res.text)
+        finally:
+            if old_id is not None:
+                os.environ["JSONBIN_BIN_ID"] = old_id
+            else:
+                os.environ.pop("JSONBIN_BIN_ID", None)
+            if old_key is not None:
+                os.environ["JSONBIN_API_KEY"] = old_key
+            else:
+                os.environ.pop("JSONBIN_API_KEY", None)
+            get_json_db()._cloud_disabled = False
+            get_json_db()._cloud_cooldown_until = 0.0
+
 if __name__ == "__main__":
     unittest.main()
 

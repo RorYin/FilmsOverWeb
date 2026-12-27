@@ -3,7 +3,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 import secrets
 from urllib.parse import quote
-from app.database import get_db, desc, Session
+from app.database import get_db, desc, Session, get_json_db
 from app.models import User, SystemSetting, TvLoginCode, MovieSharePin, Movie
 from app.config import settings
 from app.auth import get_current_user, require_role, get_password_hash
@@ -59,6 +59,8 @@ async def settings_view(
             "setup_complete": request.query_params.get("setup_complete") == "1",
             "success": request.query_params.get("saved") == "1",
             "enriched": request.query_params.get("enriched") == "1",
+            "cloud_sync_status": get_json_db().get_cloud_sync_status(),
+            "cloud_sync_result": None,
             "test_result": None
         }
     )
@@ -115,6 +117,43 @@ async def trigger_enrich_tmdb(
     background_tasks.add_task(enrich_all_missing_movies, SessionLocal)
     return RedirectResponse(url="/superadmin/settings?enriched=1", status_code=status.HTTP_302_FOUND)
 
+@router.post("/settings/sync-cloud", response_class=HTMLResponse)
+async def trigger_cloud_sync(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(superadmin_only)
+):
+    ok, msg = get_json_db().push_cloud_now()
+    current_settings = {
+        "tmdb_api_key": get_setting_val("tmdb_api_key", db, settings.TMDB_API_KEY),
+        "google_api_key": get_setting_val("google_api_key", db, settings.GOOGLE_API_KEY),
+        "google_service_account_json": get_setting_val("google_service_account_json", db, settings.GOOGLE_SERVICE_ACCOUNT_JSON),
+        "cloudflare_worker_url": get_setting_val("cloudflare_worker_url", db, settings.CLOUDFLARE_WORKER_URL),
+        "cloudflare_mail_worker_url": get_setting_val("cloudflare_mail_worker_url", db, getattr(settings, "CLOUDFLARE_MAIL_WORKER_URL", "")),
+        "cloudflare_mail_worker_secret": get_setting_val("cloudflare_mail_worker_secret", db, getattr(settings, "CLOUDFLARE_MAIL_WORKER_SECRET", "")),
+        "resend_api_key": get_setting_val("resend_api_key", db, getattr(settings, "RESEND_API_KEY", "")),
+        "resend_from_email": get_setting_val("resend_from_email", db, getattr(settings, "RESEND_FROM_EMAIL", "")),
+        "smtp_host": get_setting_val("smtp_host", db, getattr(settings, "SMTP_HOST", "smtp.gmail.com")),
+        "smtp_port": get_setting_val("smtp_port", db, str(getattr(settings, "SMTP_PORT", 465))),
+        "smtp_user": get_setting_val("smtp_user", db, getattr(settings, "SMTP_USER", "")),
+        "smtp_password": get_setting_val("smtp_password", db, getattr(settings, "SMTP_PASSWORD", "")),
+        "smtp_use_ssl": get_setting_val("smtp_use_ssl", db, "true" if getattr(settings, "SMTP_USE_SSL", True) else "false")
+    }
+    return templates.TemplateResponse(
+        request=request,
+        name="superadmin/settings.html",
+        context={
+            "user": user,
+            "settings": current_settings,
+            "setup_complete": False,
+            "success": False,
+            "enriched": False,
+            "cloud_sync_status": get_json_db().get_cloud_sync_status(),
+            "cloud_sync_result": {"success": ok, "message": msg},
+            "test_result": None
+        }
+    )
+
 @router.post("/settings/test-email")
 async def test_email(
     request: Request,
@@ -154,6 +193,8 @@ async def test_email(
             "user": user,
             "settings": current_settings,
             "success": False,
+            "cloud_sync_status": get_json_db().get_cloud_sync_status(),
+            "cloud_sync_result": None,
             "test_result": {"success": ok, "message": msg}
         }
     )
