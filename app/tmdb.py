@@ -324,6 +324,7 @@ def build_movie_metadata_from_tmdb_details(
         "title": details.get("title") or fallback_title,
         "original_title": details.get("original_title") or fallback_title,
         "year": release_year,
+        "release_date": release_date,
         "overview": details.get("overview") or default_overview,
         "tagline": details.get("tagline") or "",
         "poster_path": poster_url,
@@ -435,6 +436,7 @@ async def enrich_all_missing_movies(db_factory):
                 m.title = meta["title"]
                 m.original_title = meta["original_title"]
                 m.year = meta["year"]
+                m.release_date = meta.get("release_date", "")
                 m.overview = meta["overview"]
                 m.tagline = meta["tagline"]
                 m.poster_path = meta["poster_path"]

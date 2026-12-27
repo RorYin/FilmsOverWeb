@@ -20,6 +20,9 @@ from app.routes.movie_routes import (
     get_quality_versions,
     get_movie_credits_context,
     is_movie_authorized_for_shared_user,
+    get_global_movie_sort_mode,
+    sort_movies_list,
+    filter_movies_by_query,
 )
 
 router = APIRouter(prefix="/api/tv", tags=["Native TV API"])
@@ -217,7 +220,8 @@ async def tv_home(db: Session = Depends(get_db), user: User = Depends(get_curren
                 "position_seconds": cw.position_seconds,
             })
 
-    all_recent = deduplicate_movies(db.query(Movie).order_by(desc(Movie.created_at)).all())
+    movie_sort_mode = get_global_movie_sort_mode(db)
+    all_recent = deduplicate_movies(sort_movies_list(db.query(Movie).all(), movie_sort_mode))
     recently_added = all_recent[:20]
     all_series = db.query(Series).order_by(desc(Series.created_at)).all()
     recent_series = all_series[:20]
@@ -246,38 +250,37 @@ async def tv_movies(
     q: Optional[str] = Query(None),
     genre: Optional[str] = Query(None),
     codec: Optional[str] = Query(None),
-    sort: Optional[str] = Query("newest"),
+    sort: Optional[str] = Query(None),
     limit: int = Query(120, ge=1, le=500),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    query = db.query(Movie)
+    movie_sort_mode = get_global_movie_sort_mode(db)
+    default_sort = "release_date" if movie_sort_mode == "release_date" else "newest"
+    effective_sort = sort.strip() if (sort and sort.strip()) else default_sort
+
+    all_movies = db.query(Movie).all()
+    filtered = list(all_movies)
     if q and q.strip():
-        term = f"%{q.strip()}%"
-        query = query.filter(
-            (Movie.title.ilike(term)) | (Movie.cast.ilike(term)) | (Movie.director.ilike(term))
-        )
+        filtered = filter_movies_by_query(filtered, q)
     if genre and genre.strip():
-        query = query.filter(Movie.genres.ilike(f"%{genre.strip()}%"))
+        g_clean_filter = genre.strip().lower()
+        filtered = [
+            m for m in filtered
+            if m.genres and any(g.strip().lower() == g_clean_filter for g in m.genres.split(","))
+        ]
     if codec and codec.strip():
-        query = query.filter(Movie.codec == codec.strip())
+        c_clean = codec.strip()
+        filtered = [m for m in filtered if (m.codec or "") == c_clean]
 
-    if sort == "rating":
-        query = query.order_by(desc(Movie.rating))
-    elif sort == "year":
-        query = query.order_by(desc(Movie.year))
-    elif sort == "title":
-        query = query.order_by(Movie.title.asc())
-    else:
-        query = query.order_by(desc(Movie.created_at))
-
-    movies = deduplicate_movies(query.all())
+    filtered = sort_movies_list(filtered, effective_sort)
+    movies = deduplicate_movies(filtered)
     total = len(movies)
     paged = movies[offset:offset + limit]
 
     genres_set = set()
-    for m in db.query(Movie).all():
+    for m in all_movies:
         if m.genres:
             for g in m.genres.split(","):
                 g_clean = g.strip()

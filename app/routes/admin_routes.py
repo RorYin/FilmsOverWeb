@@ -300,6 +300,7 @@ async def perform_sync_folder(folder_db_id: int, db_factory):
                             title=meta["title"],
                             original_title=meta["original_title"],
                             year=meta["year"],
+                            release_date=meta.get("release_date", ""),
                             overview=meta["overview"],
                             tagline=meta["tagline"],
                             poster_path=meta["poster_path"],
@@ -324,7 +325,14 @@ async def perform_sync_folder(folder_db_id: int, db_factory):
                 print(f"[SYNC] Error indexing file '{f.get('name')}': {item_err}")
                 db.rollback()
 
-        # Update folder counts
+        # Update folder counts & keep DB sort order if global release_date sort is active
+        from app.routes.movie_routes import get_global_movie_sort_mode, sort_movies_list
+        from app.database import get_json_db
+        if synced_movies > 0 and get_global_movie_sort_mode(db) == "release_date":
+            jdb = get_json_db()
+            with jdb.lock:
+                jdb.collections["movies"] = sort_movies_list(jdb.get_collection(Movie), "release_date")
+
         m_count = db.query(Movie).filter(Movie.folder_id == folder.id).count()
         ep_count = db.query(Episode).filter(Episode.folder_id == folder.id).count()
         folder.movie_count = m_count + ep_count
@@ -631,6 +639,7 @@ async def admin_tmdb_apply_movie(
         m.title = meta["title"]
         m.original_title = meta["original_title"]
         m.year = meta["year"]
+        m.release_date = meta.get("release_date", "")
         m.overview = meta["overview"]
         m.tagline = meta["tagline"]
         m.poster_path = meta["poster_path"]
@@ -721,6 +730,10 @@ async def admin_manual_update_movie(
         m.title = title
         m.original_title = original_title
         m.year = year_val
+        if year_val and not (getattr(m, "release_date", "") or "").startswith(f"{year_val:04d}"):
+            m.release_date = f"{year_val:04d}-01-01"
+        elif not year_val:
+            m.release_date = ""
         m.poster_path = poster_url
         m.backdrop_path = backdrop_url
         m.overview = overview

@@ -4,9 +4,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from typing import Optional, Dict, Any, List, Tuple
 from datetime import datetime, timezone, timedelta
+import re
 import secrets
-from app.database import get_db, desc, Session, utc_now
-from app.models import Movie, Series, Episode, WatchProgress, User, MovieSharePin
+from app.database import get_db, desc, Session, utc_now, get_json_db
+from app.models import Movie, Series, Episode, WatchProgress, User, MovieSharePin, SystemSetting
 from app.auth import get_current_user, require_role, decode_access_token, create_access_token
 
 router = APIRouter(tags=["Movies & Library"])
@@ -72,18 +73,113 @@ def get_quality_versions(movie: Movie, db: Session):
 def deduplicate_movies(movies_list):
     """
     Deduplicates multiple resolution files of the same movie for clean catalog views,
-    keeping the highest quality version as primary.
+    keeping the highest quality version as primary while preserving relative order.
     """
     seen = {}
+    order = []
     for m in movies_list:
-        key = m.tmdb_id if m.tmdb_id else (m.title.lower().strip(), m.year)
+        key = m.tmdb_id if m.tmdb_id else ((m.title or "").lower().strip(), m.year)
         if key not in seen:
             seen[key] = m
+            order.append(key)
         else:
             prev = seen[key]
             if (parse_res_num(m.resolution), m.file_size or 0) > (parse_res_num(prev.resolution), prev.file_size or 0):
                 seen[key] = m
-    return list(seen.values())
+    return [seen[k] for k in order]
+
+
+def get_global_movie_sort_mode(db: Session) -> str:
+    row = db.query(SystemSetting).filter(SystemSetting.key == "movie_sort_mode").first()
+    if row and (row.value or "").strip() == "release_date":
+        return "release_date"
+    return "recently_added"
+
+
+def _dt_ts(dt_val: Any) -> float:
+    if isinstance(dt_val, datetime):
+        if dt_val.tzinfo is not None:
+            return dt_val.astimezone(timezone.utc).timestamp()
+        return dt_val.timestamp()
+    return 0.0
+
+
+def movie_release_sort_key(m: Movie):
+    rel = str(getattr(m, "release_date", "") or "").strip()
+    year_val = int(m.year or 0)
+    if not year_val and len(rel) >= 4 and rel[:4].isdigit():
+        year_val = int(rel[:4])
+    return (year_val, rel, _dt_ts(getattr(m, "created_at", None)), int(m.id or 0))
+
+
+def sort_movies_list(movies_list: List[Movie], sort_mode: Optional[str]) -> List[Movie]:
+    mode = (sort_mode or "recently_added").strip().lower()
+    items = list(movies_list)
+    if mode == "rating":
+        items.sort(key=lambda m: (float(m.rating or 0.0), movie_release_sort_key(m)), reverse=True)
+    elif mode in ("release_date", "year"):
+        items.sort(key=movie_release_sort_key, reverse=True)
+    elif mode == "title":
+        items.sort(key=lambda m: ((m.title or "").lower().strip(), int(m.id or 0)))
+    else:
+        items.sort(key=lambda m: (_dt_ts(getattr(m, "created_at", None)), int(m.id or 0)), reverse=True)
+    return items
+
+
+def filter_movies_by_query(movies_list: List[Movie], q: Optional[str]) -> List[Movie]:
+    if not q or not q.strip():
+        return list(movies_list)
+    raw_q = q.strip().lower()
+    tokens = [t for t in re.split(r"\s+", raw_q) if t]
+    if not tokens:
+        return list(movies_list)
+
+    matched = []
+    for m in movies_list:
+        fields = [
+            getattr(m, "title", "") or "",
+            getattr(m, "original_title", "") or "",
+            getattr(m, "cast", "") or "",
+            getattr(m, "director", "") or "",
+            getattr(m, "genres", "") or "",
+            getattr(m, "tagline", "") or "",
+            getattr(m, "overview", "") or "",
+            getattr(m, "file_name", "") or "",
+            str(getattr(m, "year", "") or ""),
+            getattr(m, "original_language", "") or "",
+        ]
+        haystack_raw = " ".join(fields).lower()
+        haystack_norm = re.sub(r"[^a-z0-9\s]", "", haystack_raw)
+        ok = True
+        for tok in tokens:
+            tok_norm = re.sub(r"[^a-z0-9]", "", tok)
+            if tok in haystack_raw:
+                continue
+            if tok_norm and tok_norm in haystack_norm:
+                continue
+            ok = False
+            break
+        if ok:
+            matched.append(m)
+    return matched
+
+
+def apply_global_movie_sort_to_db(db: Session, mode: str) -> str:
+    clean_mode = "release_date" if (mode or "").strip() == "release_date" else "recently_added"
+    setting = db.query(SystemSetting).filter(SystemSetting.key == "movie_sort_mode").first()
+    if not setting:
+        setting = SystemSetting(key="movie_sort_mode", value=clean_mode)
+        db.add(setting)
+    else:
+        setting.value = clean_mode
+        setting.updated_at = utc_now()
+
+    jdb = get_json_db()
+    with jdb.lock:
+        current_movies = jdb.get_collection(Movie)
+        jdb.collections["movies"] = sort_movies_list(current_movies, clean_mode)
+    db.commit()
+    return clean_mode
 
 def is_crawler_or_bot(request: Request) -> bool:
     """
@@ -216,8 +312,10 @@ async def home_library(
                 "position_seconds": cw.position_seconds
             })
 
-    # Recently Added Movies (deduplicated by title/TMDB)
-    all_recent = deduplicate_movies(db.query(Movie).order_by(desc(Movie.created_at)).all())
+    # Home Movie Rail (Recently Added by default, or Release Date if SuperAdmin set global release-date order)
+    movie_sort_mode = get_global_movie_sort_mode(db)
+    ordered_movies = sort_movies_list(db.query(Movie).all(), movie_sort_mode)
+    all_recent = deduplicate_movies(ordered_movies)
     recently_added = all_recent[:15]
 
     # Recently Added TV Series
@@ -295,7 +393,8 @@ async def home_library(
             "hero_movies": hero_movies,
             "continue_watching": continue_watching,
             "recently_added": recently_added,
-            "recent_series": recent_series
+            "recent_series": recent_series,
+            "movie_sort_mode": movie_sort_mode
         }
     )
 
@@ -305,39 +404,35 @@ async def browse_movies(
     q: Optional[str] = Query(None),
     genre: Optional[str] = Query(None),
     codec: Optional[str] = Query(None),
-    sort: Optional[str] = Query("newest"),
+    sort: Optional[str] = Query(None),
     db: Session = Depends(get_db),
     user: User = Depends(get_current_user)
 ):
-    query = db.query(Movie)
+    movie_sort_mode = get_global_movie_sort_mode(db)
+    default_sort = "release_date" if movie_sort_mode == "release_date" else "newest"
+    effective_sort = sort.strip() if (sort and sort.strip()) else default_sort
+
+    all_movies = db.query(Movie).all()
+    filtered = list(all_movies)
 
     if q and q.strip():
-        search_term = f"%{q.strip()}%"
-        query = query.filter(
-            (Movie.title.ilike(search_term)) |
-            (Movie.cast.ilike(search_term)) |
-            (Movie.director.ilike(search_term))
-        )
+        filtered = filter_movies_by_query(filtered, q)
 
     if genre and genre.strip():
-        query = query.filter(Movie.genres.ilike(f"%{genre.strip()}%"))
+        g_clean_filter = genre.strip().lower()
+        filtered = [
+            m for m in filtered
+            if m.genres and any(g.strip().lower() == g_clean_filter for g in m.genres.split(","))
+        ]
 
     if codec and codec.strip():
-        query = query.filter(Movie.codec == codec.strip())
+        c_clean = codec.strip()
+        filtered = [m for m in filtered if (m.codec or "") == c_clean]
 
-    if sort == "rating":
-        query = query.order_by(desc(Movie.rating))
-    elif sort == "year":
-        query = query.order_by(desc(Movie.year))
-    elif sort == "title":
-        query = query.order_by(Movie.title.asc())
-    else:
-        query = query.order_by(desc(Movie.created_at))
-
-    movies = deduplicate_movies(query.all())
+    filtered = sort_movies_list(filtered, effective_sort)
+    movies = deduplicate_movies(filtered)
 
     # Collect all available genres for filter bar
-    all_movies = db.query(Movie).all()
     genres_set = set()
     for m in all_movies:
         if m.genres:
@@ -349,11 +444,13 @@ async def browse_movies(
     if request.headers.get("x-client") == "webos" or "application/json" in request.headers.get("accept", ""):
         return JSONResponse({
             "status": "success",
+            "movie_sort_mode": movie_sort_mode,
             "movies": [
                 {
                     "id": m.id,
                     "title": m.title,
                     "year": m.year,
+                    "release_date": getattr(m, "release_date", "") or "",
                     "poster": m.poster_path,
                     "resolution": m.resolution,
                     "codec": m.codec,
@@ -371,7 +468,8 @@ async def browse_movies(
             "q": q or "",
             "selected_genre": genre or "",
             "selected_codec": codec or "",
-            "selected_sort": sort or "newest",
+            "selected_sort": effective_sort,
+            "movie_sort_mode": movie_sort_mode,
             "all_genres": sorted(list(genres_set))
         }
     )

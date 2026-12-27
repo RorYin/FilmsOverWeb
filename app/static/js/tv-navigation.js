@@ -408,6 +408,30 @@
     window.addEventListener('keydown', function (e) {
         if (isNavigating) return;
 
+        // Do not hijack keyboard events while an interactive modal is open
+        if (document.querySelector('.fow-modal-overlay.active')) {
+            return;
+        }
+
+        // Allow normal typing, cursor movement, and Enter form submission inside focused inputs
+        const activeEl = document.activeElement;
+        const activeTag = activeEl ? activeEl.tagName : '';
+        const activeType = activeEl && activeEl.type ? String(activeEl.type).toLowerCase() : '';
+        const isTypingField = (
+            (activeTag === 'INPUT' && !['button', 'submit', 'reset', 'checkbox', 'radio'].includes(activeType)) ||
+            activeTag === 'TEXTAREA' ||
+            activeTag === 'SELECT'
+        );
+
+        if (isTypingField) {
+            if (isKey(e, KEYS.LEFT) || isKey(e, KEYS.RIGHT) || isKey(e, KEYS.ENTER)) {
+                return;
+            }
+            if ((activeTag === 'TEXTAREA' || activeTag === 'SELECT') && (isKey(e, KEYS.UP) || isKey(e, KEYS.DOWN))) {
+                return;
+            }
+        }
+
         // D-Pad Directional Navigation
         if (isKey(e, KEYS.UP)) {
             e.preventDefault();

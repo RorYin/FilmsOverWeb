@@ -1888,6 +1888,167 @@ class TestFilmsOverWeb(unittest.TestCase):
             get_json_db()._cloud_disabled = False
             get_json_db()._cloud_cooldown_until = 0.0
 
+    def test_27_search_filter_fix_and_superadmin_release_date_sort(self):
+        """
+        Verify:
+        1. Search & filter works across title, original_title, overview, filename, and punctuation-insensitive tokens (e.g. 'kgf 2', 'scene').
+        2. Only SuperAdmin can toggle global release-date sorting; Guest/Admin get 403 and do not see toggle controls.
+        3. Once SuperAdmin enables release-date sorting, the DB movies collection and SystemSetting are updated and everyone sees release-date order on /, /movies, /api/tv/home, and /api/tv/movies.
+        4. Switching back to recently_added restores Recently Added Movies order.
+        """
+        from datetime import datetime, timezone, timedelta
+        from app.auth import get_password_hash
+        from app.models import Movie, User, SystemSetting
+        from app.database import get_json_db
+
+        db = SessionLocal()
+        admin_u = db.query(User).filter(User.email == "test@gmail.com").first()
+        if admin_u:
+            admin_u.must_change_password = False
+
+        reg_admin = db.query(User).filter(User.email == "sortadmin@example.com").first()
+        if not reg_admin:
+            reg_admin = User(
+                email="sortadmin@example.com",
+                name="Sort Admin",
+                hashed_password=get_password_hash("AdminPass@123"),
+                role="admin",
+                is_active=True,
+                must_change_password=False
+            )
+            db.add(reg_admin)
+
+        now = datetime.now(timezone.utc)
+        # Newer added, older release year (1990)
+        m_old_rel_new_add = Movie(
+            gdrive_file_id="fid_sort_test_old_rel",
+            file_name="Classic.Scene.1990.1080p.HEVC.mkv",
+            title="Classic Cinema",
+            original_title="Classic Cinema",
+            year=1990,
+            release_date="1990-05-10",
+            overview="Features an unforgettable opening scene.",
+            genres="Drama",
+            codec="HEVC",
+            poster_path="/static/img/poster-placeholder.png",
+            created_at=now + timedelta(days=5)
+        )
+        # Older added, newer release year (2026)
+        m_new_rel_old_add = Movie(
+            gdrive_file_id="fid_sort_test_new_rel",
+            file_name="Future.Hit.2026.1080p.AV1.mkv",
+            title="Future Hit",
+            original_title="Future Hit",
+            year=2026,
+            release_date="2026-11-20",
+            overview="Brand new release.",
+            genres="Sci-Fi",
+            codec="AV1",
+            poster_path="/static/img/poster-placeholder.png",
+            created_at=now - timedelta(days=10)
+        )
+        db.add_all([m_old_rel_new_add, m_new_rel_old_add])
+        db.commit()
+        db.refresh(m_old_rel_new_add)
+        db.refresh(m_new_rel_old_add)
+        old_rel_id = m_old_rel_new_add.id
+        new_rel_id = m_new_rel_old_add.id
+        db.close()
+
+        try:
+            super_client = TestClient(app)
+            super_client.post("/login", data={"email": "test@gmail.com", "password": "1q2w3e4r5t", "next": "/"})
+
+            reg_admin_client = TestClient(app)
+            reg_admin_client.post("/login", data={"email": "sortadmin@example.com", "password": "AdminPass@123", "next": "/"})
+
+            guest_client = TestClient(app)
+            guest_client.post("/login", data={"email": "guest@filmsoverweb.com", "password": "guest@123", "next": "/"})
+
+            # 1. Search filter checks
+            res_scene = guest_client.get("/movies?q=scene")
+            self.assertEqual(res_scene.status_code, 200)
+            self.assertIn("Classic Cinema", res_scene.text)
+            self.assertNotIn("Future Hit", res_scene.text)
+
+            # Punctuation-insensitive search against seeded K.G.F: Chapter 2
+            res_kgf = guest_client.get("/movies?q=kgf+2", headers={"x-client": "webos"})
+            self.assertEqual(res_kgf.status_code, 200)
+            kgf_titles = [m["title"] for m in res_kgf.json()["movies"]]
+            self.assertTrue(any("K.G.F" in t for t in kgf_titles), f"Expected K.G.F in {kgf_titles}")
+
+            # Combined q + codec filter
+            res_combo = guest_client.get("/movies?q=scene&codec=AV1")
+            self.assertEqual(res_combo.status_code, 200)
+            self.assertNotIn("Classic Cinema", res_combo.text)
+
+            # 2. Only SuperAdmin can toggle global sort mode
+            self.assertEqual(guest_client.post("/superadmin/movies/sort-mode", data={"mode": "release_date"}, follow_redirects=False).status_code, 403)
+            self.assertEqual(reg_admin_client.post("/superadmin/movies/sort-mode", data={"mode": "release_date"}, follow_redirects=False).status_code, 403)
+
+            guest_movies_html = guest_client.get("/movies").text
+            self.assertNotIn("Keep Movies Sorted by Release Date", guest_movies_html)
+            admin_movies_html = reg_admin_client.get("/movies").text
+            self.assertNotIn("Keep Movies Sorted by Release Date", admin_movies_html)
+            super_movies_html = super_client.get("/movies").text
+            self.assertIn("Keep Movies Sorted by Release Date", super_movies_html)
+
+            # Default mode: Recently Added -> Classic Cinema (created_at=now+5d) comes before Future Hit (created_at=now-10d)
+            home_default = guest_client.get("/", headers={"x-client": "webos"}).json()
+            recent_ids_default = [m["id"] for m in home_default["recently_added"]]
+            self.assertIn(old_rel_id, recent_ids_default)
+
+            # 3. SuperAdmin switches global order to release_date
+            toggle_res = super_client.post("/superadmin/movies/sort-mode", data={"mode": "release_date", "redirect_to": "/movies"}, follow_redirects=False)
+            self.assertEqual(toggle_res.status_code, 302)
+
+            # Verify SystemSetting and DB movies collection order persisted
+            db = SessionLocal()
+            mode_row = db.query(SystemSetting).filter(SystemSetting.key == "movie_sort_mode").first()
+            self.assertIsNotNone(mode_row)
+            self.assertEqual(mode_row.value, "release_date")
+            db_movies = get_json_db().get_collection(Movie)
+            db_ids = [m.id for m in db_movies]
+            self.assertLess(db_ids.index(new_rel_id), db_ids.index(old_rel_id))
+            db.close()
+
+            # Everyone sees release_date order on /, /movies, /api/tv/home, /api/tv/movies
+            home_guest_html = guest_client.get("/").text
+            self.assertIn(">Movies by Release Date<", home_guest_html)
+            self.assertNotIn(">Recently Added Movies<", home_guest_html)
+
+            movies_guest_json = guest_client.get("/movies", headers={"x-client": "webos"}).json()
+            cat_ids = [m["id"] for m in movies_guest_json["movies"]]
+            self.assertLess(cat_ids.index(new_rel_id), cat_ids.index(old_rel_id))
+
+            tv_home_json = guest_client.get("/api/tv/home").json()
+            tv_recent_ids = [m["id"] for m in tv_home_json["recently_added"]]
+            self.assertIn(new_rel_id, tv_recent_ids)
+
+            tv_movies_json = guest_client.get("/api/tv/movies").json()
+            tv_cat_ids = [m["id"] for m in tv_movies_json["movies"]]
+            self.assertLess(tv_cat_ids.index(new_rel_id), tv_cat_ids.index(old_rel_id))
+
+            # 4. SuperAdmin switches back to recently_added
+            revert_res = super_client.post("/superadmin/movies/sort-mode", data={"mode": "recently_added", "redirect_to": "/"}, follow_redirects=False)
+            self.assertEqual(revert_res.status_code, 302)
+            home_reverted_html = guest_client.get("/").text
+            self.assertIn(">Recently Added Movies<", home_reverted_html)
+        finally:
+            db = SessionLocal()
+            for mid_del in (old_rel_id, new_rel_id):
+                m_obj = db.query(Movie).filter(Movie.id == mid_del).first()
+                if m_obj:
+                    db.delete(m_obj)
+            ra = db.query(User).filter(User.email == "sortadmin@example.com").first()
+            if ra:
+                db.delete(ra)
+            sm = db.query(SystemSetting).filter(SystemSetting.key == "movie_sort_mode").first()
+            if sm:
+                db.delete(sm)
+            db.commit()
+            db.close()
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -400,3 +400,25 @@ async def delete_share_link_action(
     return RedirectResponse(url="/superadmin/share-links?deleted=1", status_code=status.HTTP_302_FOUND)
 
 
+# --- Global Movie Catalog Sort Order (Only SuperAdmin) ---
+
+@router.post("/movies/sort-mode")
+async def set_global_movie_sort_mode(
+    mode: str = Form(...),
+    redirect_to: str = Form("/movies"),
+    db: Session = Depends(get_db),
+    user: User = Depends(superadmin_only)
+):
+    """
+    SuperAdmin-only toggle to keep all movies globally ordered by release date
+    (or revert to recently added), persisting the sorted order to the database.
+    """
+    from app.routes.movie_routes import apply_global_movie_sort_to_db
+    apply_global_movie_sort_to_db(db, mode)
+
+    safe_target = "/movies"
+    if redirect_to and redirect_to.startswith("/") and not redirect_to.startswith("//"):
+        safe_target = redirect_to
+    return RedirectResponse(url=safe_target, status_code=status.HTTP_302_FOUND)
+
+

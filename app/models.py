@@ -65,6 +65,7 @@ class Movie(Base):
     title = Column(String(500), default="")
     original_title = Column(String(500), default="")
     year = Column(Integer, default=None)
+    release_date = Column(String(20), default="")
     overview = Column(Text, default="")
     tagline = Column(String(500), default="")
     poster_path = Column(String(1024), default="")

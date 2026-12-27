@@ -11,22 +11,35 @@
             <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Movie Catalog</h1>
             <p class="text-xs sm:text-sm text-slate-400 mt-1">
                 Showing {{ movies|length }} titles from connected Google Drive folders
+                {% if movie_sort_mode == 'release_date' %}
+                <span class="ml-1.5 inline-block text-[11px] font-semibold text-amber-300 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">Sorted by Release Date</span>
+                {% endif %}
             </p>
         </div>
 
         <!-- Filter & Search Controls -->
         <form method="GET" action="/movies" class="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full md:w-auto">
             <!-- Search Query -->
-            <div class="relative w-full sm:w-60">
-                <input type="text" name="q" placeholder="Filter titles, cast..." value="{{ q }}" class="bg-brand-surface border border-brand-border text-sm text-slate-200 rounded-lg pl-8 pr-3 py-2 focus:outline-none focus:border-brand-red w-full">
-                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-2.5 top-3"></i>
+            <div class="flex items-center gap-1.5 w-full sm:w-auto">
+                <div class="relative flex-1 sm:w-60">
+                    <input type="text" name="q" placeholder="Filter titles, cast..." value="{{ q }}" class="bg-brand-surface border border-brand-border text-sm text-slate-200 rounded-lg pl-8 pr-7 py-2 focus:outline-none focus:border-brand-red w-full">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-2.5 top-3"></i>
+                    {% if q %}
+                    <a href="/movies?{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}&{% endif %}sort={{ selected_sort }}" class="absolute right-2 top-2.5 text-slate-400 hover:text-white" title="Clear search">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </a>
+                    {% endif %}
+                </div>
+                <button type="submit" class="bg-brand-red hover:bg-brand-redHover text-black font-bold text-xs px-3 py-2.5 rounded-lg transition shrink-0 cursor-pointer" title="Search movies">
+                    Search
+                </button>
             </div>
 
             <!-- Sort By -->
             <select name="sort" onchange="this.form.submit()" class="bg-brand-surface border border-brand-border text-xs sm:text-sm text-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:border-brand-red cursor-pointer w-full sm:w-auto">
                 <option value="newest" {% if selected_sort == 'newest' %}selected{% endif %}>Recently Added</option>
+                <option value="release_date" {% if selected_sort in ['release_date', 'year'] %}selected{% endif %}>Release Date (Newest)</option>
                 <option value="rating" {% if selected_sort == 'rating' %}selected{% endif %}>Highest Rated</option>
-                <option value="year" {% if selected_sort == 'year' %}selected{% endif %}>Release Year</option>
                 <option value="title" {% if selected_sort == 'title' %}selected{% endif %}>Title (A-Z)</option>
             </select>
 
@@ -39,21 +52,52 @@
         </form>
     </div>
 
+    {% if user.role == 'superadmin' %}
+    <!-- SuperAdmin Global Sort Order Control -->
+    <div class="mt-4 bg-brand-surface/70 border border-amber-500/30 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+        <div class="flex items-center space-x-2 text-slate-300">
+            <i data-lucide="shield-check" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <span>
+                <strong class="text-white">SuperAdmin Global Order:</strong>
+                {% if movie_sort_mode == 'release_date' %}
+                Movies &amp; Home rail are currently sorted by <strong class="text-amber-300">Release Date</strong> in the database for all users.
+                {% else %}
+                Movies &amp; Home rail currently show <strong class="text-sky-300">Recently Added</strong> order.
+                {% endif %}
+            </span>
+        </div>
+        <form method="POST" action="/superadmin/movies/sort-mode" class="shrink-0">
+            <input type="hidden" name="redirect_to" value="/movies">
+            {% if movie_sort_mode == 'release_date' %}
+            <input type="hidden" name="mode" value="recently_added">
+            <button type="submit" class="w-full sm:w-auto bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 px-3.5 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer">
+                Switch Back to Recently Added
+            </button>
+            {% else %}
+            <input type="hidden" name="mode" value="release_date">
+            <button type="submit" class="w-full sm:w-auto bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/50 px-3.5 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer">
+                Keep Movies Sorted by Release Date
+            </button>
+            {% endif %}
+        </form>
+    </div>
+    {% endif %}
+
     <!-- Filter Chips (Codecs & Genres) -->
     <div class="py-4 space-y-3">
         <!-- Codecs Filter Bar -->
         <div class="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
             <span class="text-slate-400 font-semibold uppercase tracking-wider text-[11px] mr-1 shrink-0">Codecs:</span>
-            <a href="/movies?{% if q %}q={{ q }}&{% endif %}{% if selected_genre %}genre={{ selected_genre }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if not selected_codec %}bg-brand-red text-black border-brand-red font-extrabold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if not selected_codec %}bg-brand-red text-black border-brand-red font-extrabold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
                 All Codecs
             </a>
-            <a href="/movies?codec=HEVC&{% if q %}q={{ q }}&{% endif %}{% if selected_genre %}genre={{ selected_genre }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'HEVC' %}bg-rose-600 text-white border-rose-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?codec=HEVC&{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'HEVC' %}bg-rose-600 text-white border-rose-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
                 HEVC / H.265
             </a>
-            <a href="/movies?codec=AV1&{% if q %}q={{ q }}&{% endif %}{% if selected_genre %}genre={{ selected_genre }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'AV1' %}bg-purple-600 text-white border-purple-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?codec=AV1&{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'AV1' %}bg-purple-600 text-white border-purple-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
                 AV1
             </a>
-            <a href="/movies?codec=H.264&{% if q %}q={{ q }}&{% endif %}{% if selected_genre %}genre={{ selected_genre }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'H.264' %}bg-blue-600 text-white border-blue-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?codec=H.264&{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_genre %}genre={{ selected_genre|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_codec == 'H.264' %}bg-blue-600 text-white border-blue-600 font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
                 H.264
             </a>
         </div>
@@ -62,11 +106,11 @@
         {% if all_genres %}
         <div class="flex items-center space-x-2 overflow-x-auto pb-2 text-xs">
             <span class="text-slate-400 font-semibold uppercase tracking-wider text-[11px] mr-1 shrink-0">Genres:</span>
-            <a href="/movies?{% if q %}q={{ q }}&{% endif %}{% if selected_codec %}codec={{ selected_codec }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if not selected_genre %}bg-white/20 text-white border-white/40 font-bold{% else %}bg-brand-surface text-slate-400 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if not selected_genre %}bg-white/20 text-white border-white/40 font-bold{% else %}bg-brand-surface text-slate-400 border-brand-border hover:border-slate-500{% endif %}">
                 All
             </a>
             {% for g in all_genres %}
-            <a href="/movies?genre={{ g }}&{% if q %}q={{ q }}&{% endif %}{% if selected_codec %}codec={{ selected_codec }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_genre == g %}bg-brand-blue text-white border-brand-blue font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
+            <a href="/movies?genre={{ g|urlencode }}&{% if q %}q={{ q|urlencode }}&{% endif %}{% if selected_codec %}codec={{ selected_codec|urlencode }}&{% endif %}sort={{ selected_sort }}" class="px-3 py-1 rounded-full border whitespace-nowrap shrink-0 transition {% if selected_genre == g %}bg-brand-blue text-white border-brand-blue font-bold{% else %}bg-brand-surface text-slate-300 border-brand-border hover:border-slate-500{% endif %}">
                 {{ g }}
             </a>
             {% endfor %}
