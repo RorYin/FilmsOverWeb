@@ -2144,6 +2144,191 @@ class TestFilmsOverWeb(unittest.TestCase):
             db.commit()
             db.close()
 
+    def test_29_admin_movie_tmdb_posters_and_hero_backdrops(self):
+        """
+        Verify Admin/SuperAdmin TMDB artwork picker endpoints & UI:
+        1. Guest cannot fetch TMDB images or update artwork (403 Forbidden), nor see artwork tab HTML.
+        2. Admin & SuperAdmin see 'Posters & Hero' tab in /movie/{id}.
+        3. GET /admin/api/movies/{id}/tmdb-images normalizes posters and backdrops across languages.
+        4. POST /admin/api/movies/{id}/tmdb-artwork validates URLs, supports partial updates
+           (poster only, backdrop only, or both), supports apply_to_versions, and preserves other metadata.
+        """
+        from unittest.mock import patch, MagicMock
+        from app.auth import get_password_hash
+        from app.models import Movie, User, SystemSetting
+
+        db = SessionLocal()
+        admin_u = db.query(User).filter(User.email == "test@gmail.com").first()
+        if admin_u:
+            admin_u.must_change_password = False
+
+        regular_admin = db.query(User).filter(User.email == "regularadmin@example.com").first()
+        if not regular_admin:
+            regular_admin = User(
+                email="regularadmin@example.com",
+                name="Regular Admin",
+                hashed_password=get_password_hash("AdminPass@123"),
+                role="admin",
+                is_active=True,
+                must_change_password=False
+            )
+            db.add(regular_admin)
+
+        tmdb_setting = db.query(SystemSetting).filter(SystemSetting.key == "tmdb_api_key").first()
+        old_tmdb_val = tmdb_setting.value if tmdb_setting else None
+        if not tmdb_setting:
+            tmdb_setting = SystemSetting(key="tmdb_api_key", value="dummy_test_tmdb_key")
+            db.add(tmdb_setting)
+        else:
+            tmdb_setting.value = "dummy_test_tmdb_key"
+
+        m1 = Movie(
+            gdrive_file_id="gdrive_art_test_1080",
+            file_name="Art.Test.2024.1080p.mkv",
+            title="Art Test Movie",
+            original_title="Art Test Movie",
+            year=2024,
+            tmdb_id=777888,
+            overview="Preserve this overview",
+            poster_path="https://image.tmdb.org/t/p/w500/orig_poster.jpg",
+            backdrop_path="https://image.tmdb.org/t/p/original/orig_backdrop.jpg",
+            rating=8.1,
+            duration=125,
+            genres="Drama",
+            director="Jane Director",
+            cast="Actor A, Actor B",
+            original_language="Kannada",
+            manual_override=False
+        )
+        m2 = Movie(
+            gdrive_file_id="gdrive_art_test_720",
+            file_name="Art.Test.2024.720p.mkv",
+            title="Art Test Movie",
+            original_title="Art Test Movie",
+            year=2024,
+            tmdb_id=777888,
+            overview="Preserve this overview",
+            poster_path="https://image.tmdb.org/t/p/w500/orig_poster.jpg",
+            backdrop_path="https://image.tmdb.org/t/p/original/orig_backdrop.jpg",
+            rating=8.1,
+            duration=125,
+            genres="Drama",
+            director="Jane Director",
+            cast="Actor A, Actor B",
+            original_language="Kannada",
+            manual_override=False
+        )
+        db.add_all([m1, m2])
+        db.commit()
+        db.refresh(m1)
+        db.refresh(m2)
+        m1_id, m2_id = m1.id, m2.id
+        db.close()
+
+        try:
+            admin_client = TestClient(app)
+            admin_client.post("/login", data={"email": "regularadmin@example.com", "password": "AdminPass@123", "next": "/"})
+
+            guest_client = TestClient(app)
+            guest_client.post("/login", data={"email": "guest@filmsoverweb.com", "password": "guest@123", "next": "/"})
+
+            # 1. Guest permissions & UI isolation
+            guest_html = guest_client.get(f"/movie/{m1_id}")
+            self.assertEqual(guest_html.status_code, 200)
+            self.assertNotIn("admin-tab-btn-artwork", guest_html.text)
+            self.assertNotIn("admin-tab-artwork", guest_html.text)
+            self.assertEqual(guest_client.get(f"/admin/api/movies/{m1_id}/tmdb-images").status_code, 403)
+            self.assertEqual(
+                guest_client.post(f"/admin/api/movies/{m1_id}/tmdb-artwork", json={"poster_path": "https://image.tmdb.org/t/p/w500/x.jpg"}).status_code,
+                403
+            )
+
+            # 2. Admin UI check
+            admin_html = admin_client.get(f"/movie/{m1_id}")
+            self.assertEqual(admin_html.status_code, 200)
+            self.assertIn("admin-tab-btn-artwork", admin_html.text)
+            self.assertIn("admin-tab-artwork", admin_html.text)
+
+            # 3. Mock TMDB /images HTTP response via httpx.AsyncClient.get
+            mock_resp = MagicMock()
+            mock_resp.status_code = 200
+            mock_resp.json.return_value = {
+                "posters": [
+                    {"file_path": "/p_textless.jpg", "iso_639_1": None, "width": 2000, "height": 3000, "vote_average": 5.5, "vote_count": 10},
+                    {"file_path": "/p_kn.jpg", "iso_639_1": "kn", "width": 1000, "height": 1500, "vote_average": 5.2, "vote_count": 4}
+                ],
+                "backdrops": [
+                    {"file_path": "/b_clean.jpg", "iso_639_1": None, "width": 3840, "height": 2160, "vote_average": 5.8, "vote_count": 15},
+                    {"file_path": "/b_en.jpg", "iso_639_1": "en", "width": 1920, "height": 1080, "vote_average": 5.1, "vote_count": 3}
+                ]
+            }
+
+            async def fake_async_get(self_client, url, **kwargs):
+                return mock_resp
+
+            with patch("app.tmdb.httpx.AsyncClient.get", new=fake_async_get):
+                img_res = admin_client.get(f"/admin/api/movies/{m1_id}/tmdb-images")
+                self.assertEqual(img_res.status_code, 200)
+                img_data = img_res.json()
+                self.assertTrue(img_data["has_tmdb_id"])
+                self.assertEqual(img_data["tmdb_id"], 777888)
+                self.assertEqual(len(img_data["posters"]), 2)
+                self.assertEqual(len(img_data["backdrops"]), 2)
+                self.assertEqual(img_data["posters"][0]["lang"], "Textless")
+                self.assertEqual(img_data["posters"][0]["url"], "https://image.tmdb.org/t/p/w500/p_textless.jpg")
+                self.assertEqual(img_data["posters"][1]["lang"], "Kannada")
+                self.assertEqual(img_data["backdrops"][0]["url"], "https://image.tmdb.org/t/p/original/b_clean.jpg")
+                self.assertEqual(img_data["backdrops"][0]["resolution"], "3840x2160")
+
+            # 4. Validation errors
+            self.assertEqual(admin_client.post(f"/admin/api/movies/{m1_id}/tmdb-artwork", json={}).status_code, 400)
+            self.assertEqual(
+                admin_client.post(f"/admin/api/movies/{m1_id}/tmdb-artwork", json={"poster_path": "javascript:alert(1)"}).status_code,
+                400
+            )
+
+            # 5. Update ONLY main poster on single movie (backdrop & metadata must remain untouched)
+            upd_poster = admin_client.post(
+                f"/admin/api/movies/{m1_id}/tmdb-artwork",
+                json={"poster_path": "https://image.tmdb.org/t/p/w500/p_textless.jpg", "apply_to_versions": False}
+            )
+            self.assertEqual(upd_poster.status_code, 200)
+            self.assertEqual(upd_poster.json()["poster_path"], "https://image.tmdb.org/t/p/w500/p_textless.jpg")
+            self.assertEqual(upd_poster.json()["backdrop_path"], "https://image.tmdb.org/t/p/original/orig_backdrop.jpg")
+
+            # 6. Update ONLY hero backdrop across all quality versions
+            upd_backdrop = admin_client.post(
+                f"/admin/api/movies/{m1_id}/tmdb-artwork",
+                json={"backdrop_path": "https://image.tmdb.org/t/p/original/b_clean.jpg", "apply_to_versions": True}
+            )
+            self.assertEqual(upd_backdrop.status_code, 200)
+            self.assertEqual(upd_backdrop.json()["updated_count"], 2)
+
+            db_check = SessionLocal()
+            m1_after = db_check.query(Movie).filter(Movie.id == m1_id).first()
+            m2_after = db_check.query(Movie).filter(Movie.id == m2_id).first()
+            self.assertEqual(m1_after.poster_path, "https://image.tmdb.org/t/p/w500/p_textless.jpg")
+            self.assertEqual(m1_after.backdrop_path, "https://image.tmdb.org/t/p/original/b_clean.jpg")
+            self.assertEqual(m2_after.backdrop_path, "https://image.tmdb.org/t/p/original/b_clean.jpg")
+            self.assertEqual(m1_after.overview, "Preserve this overview")
+            self.assertEqual(m1_after.director, "Jane Director")
+            self.assertEqual(m1_after.tmdb_id, 777888)
+            db_check.close()
+        finally:
+            db = SessionLocal()
+            for del_id in (m1_id, m2_id):
+                obj = db.query(Movie).filter(Movie.id == del_id).first()
+                if obj:
+                    db.delete(obj)
+            ts = db.query(SystemSetting).filter(SystemSetting.key == "tmdb_api_key").first()
+            if ts:
+                if old_tmdb_val is None:
+                    db.delete(ts)
+                else:
+                    ts.value = old_tmdb_val
+            db.commit()
+            db.close()
+
 if __name__ == "__main__":
     unittest.main()
 

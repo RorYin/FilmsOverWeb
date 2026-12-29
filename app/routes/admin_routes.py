@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from typing import Optional
 from fastapi import APIRouter, Request, Depends, Form, HTTPException, BackgroundTasks, Query, status
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
@@ -14,6 +15,7 @@ from app.tmdb import (
     get_active_tmdb_key,
     search_movies_tmdb,
     fetch_movie_metadata_by_tmdb_id,
+    fetch_movie_images,
 )
 from app.mailer import generate_secure_password, send_guest_welcome_email
 
@@ -753,4 +755,112 @@ async def admin_manual_update_movie(
         "success": True,
         "updated_count": len(targets),
         "title": movie.title
+    })
+
+
+@router.get("/api/movies/{movie_id}/tmdb-images")
+async def admin_tmdb_movie_images(
+    movie_id: str,
+    tmdb_id: str = Query(""),
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only)
+):
+    movie = _resolve_movie_for_admin(movie_id, db)
+
+    tid: Optional[int] = None
+    tid_raw = (tmdb_id or "").strip()
+    if tid_raw:
+        if not tid_raw.isdigit() or int(tid_raw) <= 0:
+            raise HTTPException(status_code=400, detail="TMDB ID must be a positive integer.")
+        tid = int(tid_raw)
+    elif movie.tmdb_id:
+        tid = int(movie.tmdb_id)
+
+    api_key = get_active_tmdb_key(db)
+    if not tid:
+        return JSONResponse({
+            "success": True,
+            "has_tmdb_id": False,
+            "has_api_key": bool(api_key),
+            "tmdb_id": None,
+            "current_poster_path": movie.poster_path or "",
+            "current_backdrop_path": movie.backdrop_path or "",
+            "posters": [],
+            "backdrops": [],
+            "message": "No TMDB ID linked to this movie yet. Enter a TMDB Movie ID or pick a TMDB match first."
+        })
+
+    if not api_key:
+        return JSONResponse({
+            "success": True,
+            "has_tmdb_id": True,
+            "has_api_key": False,
+            "tmdb_id": tid,
+            "current_poster_path": movie.poster_path or "",
+            "current_backdrop_path": movie.backdrop_path or "",
+            "posters": [],
+            "backdrops": [],
+            "message": "TMDB API key is not configured in SuperAdmin Settings."
+        })
+
+    images = await fetch_movie_images(tid, api_key)
+    return JSONResponse({
+        "success": True,
+        "has_tmdb_id": True,
+        "has_api_key": True,
+        "tmdb_id": tid,
+        "current_poster_path": movie.poster_path or "",
+        "current_backdrop_path": movie.backdrop_path or "",
+        "posters": images.get("posters", []),
+        "backdrops": images.get("backdrops", [])
+    })
+
+
+@router.post("/api/movies/{movie_id}/tmdb-artwork")
+async def admin_tmdb_update_artwork(
+    movie_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: User = Depends(admin_only)
+):
+    movie = _resolve_movie_for_admin(movie_id, db)
+    try:
+        payload = await request.json()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON request body.")
+
+    raw_poster = payload.get("poster_path")
+    raw_backdrop = payload.get("backdrop_path")
+    poster_url = _validate_optional_url(raw_poster, "Poster URL") if raw_poster is not None else ""
+    backdrop_url = _validate_optional_url(raw_backdrop, "Backdrop URL") if raw_backdrop is not None else ""
+
+    if not poster_url and not backdrop_url:
+        raise HTTPException(status_code=400, detail="Select a main poster or a hero back poster to save.")
+
+    raw_tmdb_id = str(payload.get("tmdb_id") if payload.get("tmdb_id") is not None else "").strip()
+    new_tmdb_id: Optional[int] = None
+    if raw_tmdb_id:
+        if not raw_tmdb_id.isdigit() or int(raw_tmdb_id) <= 0:
+            raise HTTPException(status_code=400, detail="TMDB ID must be a positive integer.")
+        new_tmdb_id = int(raw_tmdb_id)
+
+    apply_to_versions = bool(payload.get("apply_to_versions", False))
+    targets = _collect_target_movies(movie, apply_to_versions, db)
+    now = utc_now()
+    for m in targets:
+        if poster_url:
+            m.poster_path = poster_url
+        if backdrop_url:
+            m.backdrop_path = backdrop_url
+        if new_tmdb_id and not m.tmdb_id:
+            m.tmdb_id = new_tmdb_id
+        m.updated_at = now
+
+    db.commit()
+    return JSONResponse({
+        "success": True,
+        "updated_count": len(targets),
+        "poster_path": movie.poster_path or "",
+        "backdrop_path": movie.backdrop_path or "",
+        "tmdb_id": movie.tmdb_id
     })

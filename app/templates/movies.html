@@ -140,7 +140,7 @@
 
     <!-- Movies Grid -->
     {% if movies %}
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5 pt-4">
+    <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-5 pt-4">
         {% for movie in movies %}
             {% include "components/movie_card.html" %}
         {% endfor %}

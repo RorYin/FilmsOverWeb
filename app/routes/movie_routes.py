@@ -620,7 +620,7 @@ async def movie_detail(
             Movie.id != movie.id,
             Movie.genres.ilike(f"%{first_genre}%")
         ).all()
-        related = deduplicate_movies(raw_related)[:6]
+        related = deduplicate_movies(raw_related)[:7]
 
     og_data = get_movie_og_data(movie, request)
     credits_data = await get_movie_credits_context(movie, db)

@@ -415,17 +415,24 @@ main {
     transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
 }
 
-/* For movie and series tiles when focused by TV remote */
-.movie-tile.tv-focused .movie-poster-box,
-.series-tile.tv-focused .movie-poster-box {
-    border-color: #e5a00d !important;
-    box-shadow: 0 0 0 3.5px #e5a00d, 0 14px 34px rgba(0, 0, 0, 0.9), 0 0 24px rgba(229, 160, 13, 0.65) !important;
-    transform: scale(1.06) !important;
-}
-
+/* For movie and series tiles when focused by TV / keyboard navigation (no boxy outer outline) */
+.movie-tile:focus,
+.movie-tile:focus-visible,
+.series-tile:focus,
+.series-tile:focus-visible,
 .movie-tile.tv-focused,
 .series-tile.tv-focused {
+    outline: none !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
     transform: none !important;
+}
+
+.movie-tile.tv-focused .movie-poster-box,
+.series-tile.tv-focused .movie-poster-box {
+    border-color: rgba(255, 255, 255, 0.35) !important;
+    box-shadow: 0 14px 32px rgba(0, 0, 0, 0.78) !important;
+    transform: translateY(-4px) scale(1.03) !important;
 }
 
 .movie-tile.tv-focused h3,

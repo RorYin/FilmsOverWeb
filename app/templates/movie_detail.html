@@ -513,6 +513,116 @@
             grid-column: span 2 / span 2;
         }
     }
+    .fow-artwork-preview-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.85rem;
+        padding: 0.75rem 0.9rem;
+        border-radius: 0.85rem;
+        background-color: #0e1118;
+        border: 1px solid #232a36;
+    }
+    .fow-artwork-preview-items {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 1rem;
+    }
+    .fow-artwork-thumb-poster {
+        width: 2.75rem;
+        height: 4.125rem;
+        object-fit: cover;
+        border-radius: 0.45rem;
+        border: 1px solid #272f3d;
+        background-color: #080a0f;
+        flex: none;
+    }
+    .fow-artwork-thumb-backdrop {
+        width: 6.5rem;
+        height: 3.65rem;
+        object-fit: cover;
+        border-radius: 0.45rem;
+        border: 1px solid #272f3d;
+        background-color: #080a0f;
+        flex: none;
+    }
+    .fow-artwork-grid-posters {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        gap: 0.75rem;
+        max-height: 21rem;
+        overflow-y: auto;
+        padding-right: 0.25rem;
+    }
+    .fow-artwork-grid-backdrops {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+        gap: 0.75rem;
+        max-height: 21rem;
+        overflow-y: auto;
+        padding-right: 0.25rem;
+    }
+    .fow-artwork-card {
+        position: relative;
+        border-radius: 0.65rem;
+        overflow: hidden;
+        background-color: #161b25;
+        border: 2px solid #232a36;
+        cursor: pointer;
+        transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+        text-align: left;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .fow-artwork-card:hover {
+        border-color: rgba(0, 168, 225, 0.75);
+        transform: translateY(-2px);
+    }
+    .fow-artwork-card.is-current {
+        border-color: rgba(148, 163, 184, 0.75);
+    }
+    .fow-artwork-card.is-selected {
+        border-color: #e5a00d;
+        box-shadow: 0 0 0 2px rgba(229, 160, 13, 0.35);
+    }
+    .fow-artwork-poster-img {
+        width: 100%;
+        aspect-ratio: 2 / 3;
+        object-fit: cover;
+        display: block;
+        background-color: #0b0c0e;
+    }
+    .fow-artwork-backdrop-img {
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        object-fit: cover;
+        display: block;
+        background-color: #0b0c0e;
+    }
+    .fow-artwork-meta {
+        padding: 0.35rem 0.5rem;
+        font-size: 10px;
+        color: #cbd5e1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.25rem;
+        background-color: #0e1118;
+    }
+    .fow-artwork-badge {
+        position: absolute;
+        top: 0.35rem;
+        right: 0.35rem;
+        font-size: 9px;
+        font-weight: 800;
+        text-transform: uppercase;
+        padding: 0.15rem 0.4rem;
+        border-radius: 0.35rem;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+    }
 </style>
 
 <div id="admin-movie-modal" class="fow-modal-overlay fixed inset-0 z-50 bg-black/85 backdrop-blur-md hidden items-center justify-center p-3 sm:p-4" style="position: fixed !important; top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100vw !important; height: 100vh !important; z-index: 99999 !important; background-color: rgba(0, 0, 0, 0.85) !important;">
@@ -538,10 +648,14 @@
 
         <!-- Tabs Bar -->
         <div class="px-5 py-3 flex flex-wrap items-center justify-between gap-2" style="background-color: #0e1118; border-bottom: 1px solid #232a36;">
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
                 <button type="button" id="admin-tab-btn-tmdb" onclick="switchAdminMovieTab('tmdb')" class="fow-admin-tab-btn active flex items-center space-x-1.5">
                     <i data-lucide="search" class="w-3.5 h-3.5"></i>
                     <span>Select TMDB Match</span>
+                </button>
+                <button type="button" id="admin-tab-btn-artwork" onclick="switchAdminMovieTab('artwork')" class="fow-admin-tab-btn flex items-center space-x-1.5">
+                    <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                    <span>Posters &amp; Hero</span>
                 </button>
                 <button type="button" id="admin-tab-btn-manual" onclick="switchAdminMovieTab('manual')" class="fow-admin-tab-btn flex items-center space-x-1.5">
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
@@ -603,7 +717,69 @@
                 <div id="admin-tmdb-results" class="fow-admin-results-list"></div>
             </div>
 
-            <!-- TAB 2: Manual Entry -->
+            <!-- TAB 2: TMDB Posters & Hero Backdrops Picker -->
+            <div id="admin-tab-artwork" class="hidden space-y-3.5">
+                <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+                    <div class="flex-1 min-w-0">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">TMDB Movie ID for Artwork</label>
+                        <input type="text" id="artwork-tmdb-id-input" class="fow-admin-input" placeholder="e.g. 27205" value="{{ movie.tmdb_id or '' }}">
+                    </div>
+                    <div style="width: 10rem;" class="shrink-0">
+                        <label class="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1">Language</label>
+                        <select id="artwork-lang-filter" onchange="renderAdminArtworkGrid()" class="fow-admin-input">
+                            <option value="all">All Languages</option>
+                        </select>
+                    </div>
+                    <button type="button" onclick="loadAdminTmdbArtwork(true)" class="bg-brand-blue hover:bg-sky-400 text-black font-extrabold text-xs px-4 py-2.5 rounded-xl transition cursor-pointer shrink-0 flex items-center justify-center space-x-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Load Artwork</span>
+                    </button>
+                </div>
+
+                <!-- Selected Artwork Preview & Save Bar -->
+                <div class="fow-artwork-preview-bar">
+                    <div class="fow-artwork-preview-items">
+                        <div class="flex items-center gap-2.5">
+                            <img id="artwork-selected-poster-img" src="{{ movie.poster_path or '/static/img/poster-placeholder.png' }}" alt="Selected Main Poster" class="fow-artwork-thumb-poster" onerror="this.src='/static/img/poster-placeholder.png'">
+                            <div>
+                                <div class="text-[11px] font-bold text-white">Main Poster</div>
+                                <div id="artwork-poster-status" class="text-[10px] text-slate-400">Current</div>
+                                <button type="button" id="artwork-reset-poster-btn" onclick="resetSelectedArtwork('poster')" class="hidden text-[10px] text-sky-400 hover:underline mt-0.5 cursor-pointer">Undo</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2.5">
+                            <img id="artwork-selected-backdrop-img" src="{{ movie.backdrop_path or movie.poster_path or '/static/img/hero-placeholder.jpg' }}" alt="Selected Back Hero Poster" class="fow-artwork-thumb-backdrop" onerror="this.src='/static/img/hero-placeholder.jpg'">
+                            <div>
+                                <div class="text-[11px] font-bold text-white">Back Hero Poster</div>
+                                <div id="artwork-backdrop-status" class="text-[10px] text-slate-400">Current</div>
+                                <button type="button" id="artwork-reset-backdrop-btn" onclick="resetSelectedArtwork('backdrop')" class="hidden text-[10px] text-sky-400 hover:underline mt-0.5 cursor-pointer">Undo</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" id="artwork-save-btn" onclick="saveSelectedTmdbArtwork()" disabled class="bg-brand-red hover:bg-brand-redHover text-black font-black text-xs px-4 py-2.5 rounded-xl transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0">
+                        Save Selected Posters
+                    </button>
+                </div>
+
+                <!-- Sub-Tabs: Main Poster vs Back Hero Poster -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="artwork-subtab-posters" onclick="switchArtworkKind('posters')" class="fow-admin-tab-btn active flex items-center space-x-1.5">
+                        <span>Main Poster (Vertical)</span>
+                        <span id="artwork-count-posters" class="text-[10px] px-1.5 py-0.5 rounded bg-black/30">0</span>
+                    </button>
+                    <button type="button" id="artwork-subtab-backdrops" onclick="switchArtworkKind('backdrops')" class="fow-admin-tab-btn flex items-center space-x-1.5">
+                        <span>Back Hero Poster (16:9)</span>
+                        <span id="artwork-count-backdrops" class="text-[10px] px-1.5 py-0.5 rounded bg-black/30">0</span>
+                    </button>
+                </div>
+
+                <div id="admin-artwork-loading" class="hidden py-8 text-center text-xs text-slate-400">
+                    Fetching available posters &amp; hero backdrops from TMDB...
+                </div>
+                <div id="admin-artwork-grid"></div>
+            </div>
+
+            <!-- TAB 3: Manual Entry -->
             <form id="admin-tab-manual" class="hidden space-y-4" onsubmit="event.preventDefault(); saveManualMovieDetails();">
                 <div class="fow-admin-manual-grid">
                     <div>
@@ -1083,8 +1259,16 @@
     {% if user and user.role in ['admin', 'superadmin'] and not is_share_page and not user.is_shared %}
     // Admin Fix TMDB Match & Manual Edit Modal
     let adminTmdbInitialized = false;
+    let adminArtworkInitialized = false;
     const ADMIN_MOVIE_ID = {{ movie.id }};
     const CURRENT_TMDB_ID = {{ movie.tmdb_id|tojson }};
+    const CURRENT_POSTER_PATH = {{ (movie.poster_path or '')|tojson }};
+    const CURRENT_BACKDROP_PATH = {{ (movie.backdrop_path or '')|tojson }};
+
+    let adminArtworkData = { tmdb_id: CURRENT_TMDB_ID, posters: [], backdrops: [] };
+    let activeArtworkKind = 'posters';
+    let selectedArtworkPoster = '';
+    let selectedArtworkBackdrop = '';
 
     function showAdminModalAlert(message, isError = true) {
         const box = document.getElementById('admin-modal-alert');
@@ -1110,21 +1294,269 @@
     function switchAdminMovieTab(tab) {
         hideAdminModalAlert();
         const tmdbTab = document.getElementById('admin-tab-tmdb');
+        const artworkTab = document.getElementById('admin-tab-artwork');
         const manualTab = document.getElementById('admin-tab-manual');
         const tmdbBtn = document.getElementById('admin-tab-btn-tmdb');
+        const artworkBtn = document.getElementById('admin-tab-btn-artwork');
         const manualBtn = document.getElementById('admin-tab-btn-manual');
-        if (!tmdbTab || !manualTab) return;
+        if (!tmdbTab || !manualTab || !artworkTab) return;
+
+        [tmdbTab, artworkTab, manualTab].forEach(el => el.classList.add('hidden'));
+        [tmdbBtn, artworkBtn, manualBtn].forEach(el => { if (el) el.classList.remove('active'); });
 
         if (tab === 'manual') {
-            tmdbTab.classList.add('hidden');
             manualTab.classList.remove('hidden');
-            if (tmdbBtn) tmdbBtn.classList.remove('active');
             if (manualBtn) manualBtn.classList.add('active');
+        } else if (tab === 'artwork') {
+            artworkTab.classList.remove('hidden');
+            if (artworkBtn) artworkBtn.classList.add('active');
+            if (!adminArtworkInitialized) {
+                adminArtworkInitialized = true;
+                loadAdminTmdbArtwork(false);
+            }
         } else {
-            manualTab.classList.add('hidden');
             tmdbTab.classList.remove('hidden');
-            if (manualBtn) manualBtn.classList.remove('active');
             if (tmdbBtn) tmdbBtn.classList.add('active');
+        }
+    }
+
+    function updateArtworkPreviewBar() {
+        const posterImg = document.getElementById('artwork-selected-poster-img');
+        const backdropImg = document.getElementById('artwork-selected-backdrop-img');
+        const posterStatus = document.getElementById('artwork-poster-status');
+        const backdropStatus = document.getElementById('artwork-backdrop-status');
+        const resetPosterBtn = document.getElementById('artwork-reset-poster-btn');
+        const resetBackdropBtn = document.getElementById('artwork-reset-backdrop-btn');
+        const saveBtn = document.getElementById('artwork-save-btn');
+
+        if (posterImg) {
+            posterImg.src = selectedArtworkPoster || CURRENT_POSTER_PATH || '/static/img/poster-placeholder.png';
+        }
+        if (backdropImg) {
+            backdropImg.src = selectedArtworkBackdrop || CURRENT_BACKDROP_PATH || CURRENT_POSTER_PATH || '/static/img/hero-placeholder.jpg';
+        }
+
+        if (posterStatus) {
+            posterStatus.textContent = selectedArtworkPoster ? 'New Selection' : 'Current';
+            posterStatus.style.color = selectedArtworkPoster ? '#fbbf24' : '#94a3b8';
+        }
+        if (backdropStatus) {
+            backdropStatus.textContent = selectedArtworkBackdrop ? 'New Selection' : 'Current';
+            backdropStatus.style.color = selectedArtworkBackdrop ? '#fbbf24' : '#94a3b8';
+        }
+
+        if (resetPosterBtn) resetPosterBtn.classList.toggle('hidden', !selectedArtworkPoster);
+        if (resetBackdropBtn) resetBackdropBtn.classList.toggle('hidden', !selectedArtworkBackdrop);
+        if (saveBtn) saveBtn.disabled = !(selectedArtworkPoster || selectedArtworkBackdrop);
+    }
+
+    function resetSelectedArtwork(kind) {
+        if (kind === 'poster') selectedArtworkPoster = '';
+        if (kind === 'backdrop') selectedArtworkBackdrop = '';
+        updateArtworkPreviewBar();
+        renderAdminArtworkGrid();
+    }
+
+    function switchArtworkKind(kind) {
+        activeArtworkKind = kind === 'backdrops' ? 'backdrops' : 'posters';
+        const pBtn = document.getElementById('artwork-subtab-posters');
+        const bBtn = document.getElementById('artwork-subtab-backdrops');
+        if (pBtn) pBtn.classList.toggle('active', activeArtworkKind === 'posters');
+        if (bBtn) bBtn.classList.toggle('active', activeArtworkKind === 'backdrops');
+        renderAdminArtworkGrid();
+    }
+
+    function populateArtworkLangFilter() {
+        const select = document.getElementById('artwork-lang-filter');
+        if (!select) return;
+        const prev = select.value || 'all';
+        const langs = new Set();
+        (adminArtworkData.posters || []).forEach(i => { if (i.lang) langs.add(i.lang); });
+        (adminArtworkData.backdrops || []).forEach(i => { if (i.lang) langs.add(i.lang); });
+
+        select.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = 'all';
+        allOpt.textContent = 'All Languages';
+        select.appendChild(allOpt);
+
+        Array.from(langs).sort((a, b) => {
+            if (a === 'Textless') return -1;
+            if (b === 'Textless') return 1;
+            return a.localeCompare(b);
+        }).forEach(lang => {
+            const opt = document.createElement('option');
+            opt.value = lang;
+            opt.textContent = lang;
+            select.appendChild(opt);
+        });
+        if (Array.from(langs).includes(prev)) select.value = prev;
+    }
+
+    function renderAdminArtworkGrid() {
+        const grid = document.getElementById('admin-artwork-grid');
+        const langSelect = document.getElementById('artwork-lang-filter');
+        if (!grid) return;
+
+        const chosenLang = langSelect ? langSelect.value : 'all';
+        const rawList = activeArtworkKind === 'backdrops'
+            ? (adminArtworkData.backdrops || [])
+            : (adminArtworkData.posters || []);
+        const items = chosenLang === 'all' ? rawList : rawList.filter(item => item.lang === chosenLang);
+
+        grid.className = activeArtworkKind === 'backdrops' ? 'fow-artwork-grid-backdrops' : 'fow-artwork-grid-posters';
+        grid.innerHTML = '';
+
+        if (!items.length) {
+            grid.className = '';
+            const empty = document.createElement('div');
+            empty.className = 'text-center py-8 text-xs text-slate-400 rounded-xl';
+            empty.style.backgroundColor = '#0e1118';
+            empty.style.border = '1px solid #232a36';
+            empty.textContent = activeArtworkKind === 'backdrops'
+                ? 'No back hero posters found on TMDB for this filter.'
+                : 'No main posters found on TMDB for this filter.';
+            grid.appendChild(empty);
+            return;
+        }
+
+        const currentUrl = activeArtworkKind === 'backdrops' ? CURRENT_BACKDROP_PATH : CURRENT_POSTER_PATH;
+        const selectedUrl = activeArtworkKind === 'backdrops' ? selectedArtworkBackdrop : selectedArtworkPoster;
+
+        items.forEach(item => {
+            const isCurrent = Boolean(currentUrl && item.file_path && currentUrl.endsWith(item.file_path));
+            const isSelected = Boolean(selectedUrl && selectedUrl === item.url);
+
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'fow-artwork-card' + (isSelected ? ' is-selected' : (isCurrent ? ' is-current' : ''));
+
+            const img = document.createElement('img');
+            img.src = item.preview_url || item.url;
+            img.alt = item.lang || 'TMDB Artwork';
+            img.loading = 'lazy';
+            img.className = activeArtworkKind === 'backdrops' ? 'fow-artwork-backdrop-img' : 'fow-artwork-poster-img';
+            card.appendChild(img);
+
+            if (isSelected || isCurrent) {
+                const badge = document.createElement('span');
+                badge.className = 'fow-artwork-badge';
+                if (isSelected) {
+                    badge.style.backgroundColor = '#e5a00d';
+                    badge.style.color = '#000000';
+                    badge.textContent = 'Selected';
+                } else {
+                    badge.style.backgroundColor = 'rgba(15, 23, 42, 0.9)';
+                    badge.style.color = '#cbd5e1';
+                    badge.style.border = '1px solid rgba(148, 163, 184, 0.45)';
+                    badge.textContent = 'Current';
+                }
+                card.appendChild(badge);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'fow-artwork-meta';
+            const langSpan = document.createElement('span');
+            langSpan.className = 'truncate font-semibold';
+            langSpan.textContent = item.lang || 'TMDB';
+            const resSpan = document.createElement('span');
+            resSpan.className = 'text-slate-400 font-mono shrink-0';
+            resSpan.textContent = item.resolution || '';
+            meta.appendChild(langSpan);
+            meta.appendChild(resSpan);
+            card.appendChild(meta);
+
+            card.onclick = () => {
+                if (activeArtworkKind === 'backdrops') {
+                    selectedArtworkBackdrop = item.url;
+                } else {
+                    selectedArtworkPoster = item.url;
+                }
+                updateArtworkPreviewBar();
+                renderAdminArtworkGrid();
+            };
+
+            grid.appendChild(card);
+        });
+    }
+
+    async function loadAdminTmdbArtwork(useInputId = false) {
+        hideAdminModalAlert();
+        const loading = document.getElementById('admin-artwork-loading');
+        const grid = document.getElementById('admin-artwork-grid');
+        const idInput = document.getElementById('artwork-tmdb-id-input');
+        const countPosters = document.getElementById('artwork-count-posters');
+        const countBackdrops = document.getElementById('artwork-count-backdrops');
+
+        const tid = useInputId && idInput ? idInput.value.trim() : (CURRENT_TMDB_ID ? String(CURRENT_TMDB_ID) : (idInput ? idInput.value.trim() : ''));
+        if (loading) loading.classList.remove('hidden');
+        if (grid) { grid.className = ''; grid.innerHTML = ''; }
+
+        try {
+            const url = `/admin/api/movies/${ADMIN_MOVIE_ID}/tmdb-images` + (tid ? `?tmdb_id=${encodeURIComponent(tid)}` : '');
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.detail || 'Failed to load TMDB artwork');
+            }
+            adminArtworkData = {
+                tmdb_id: data.tmdb_id || null,
+                posters: data.posters || [],
+                backdrops: data.backdrops || []
+            };
+            if (countPosters) countPosters.textContent = String(adminArtworkData.posters.length);
+            if (countBackdrops) countBackdrops.textContent = String(adminArtworkData.backdrops.length);
+
+            if (data.message && (!adminArtworkData.posters.length && !adminArtworkData.backdrops.length)) {
+                showAdminModalAlert(data.message, true);
+            }
+            populateArtworkLangFilter();
+            updateArtworkPreviewBar();
+            renderAdminArtworkGrid();
+        } catch (err) {
+            showAdminModalAlert(err.message);
+        } finally {
+            if (loading) loading.classList.add('hidden');
+        }
+    }
+
+    async function saveSelectedTmdbArtwork() {
+        hideAdminModalAlert();
+        if (!selectedArtworkPoster && !selectedArtworkBackdrop) {
+            showAdminModalAlert('Please select a new main poster or back hero poster first.');
+            return;
+        }
+        const saveBtn = document.getElementById('artwork-save-btn');
+        const origText = saveBtn ? saveBtn.textContent : '';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving...';
+        }
+        try {
+            const idInput = document.getElementById('artwork-tmdb-id-input');
+            const tidVal = idInput ? idInput.value.trim() : '';
+            const res = await fetch(`/admin/api/movies/${ADMIN_MOVIE_ID}/tmdb-artwork`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    poster_path: selectedArtworkPoster || undefined,
+                    backdrop_path: selectedArtworkBackdrop || undefined,
+                    tmdb_id: tidVal ? Number(tidVal) : undefined,
+                    apply_to_versions: getApplyToVersionsFlag()
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.detail || 'Failed to save selected posters');
+            }
+            showAdminModalAlert('Updated selected posters cleanly! Reloading...', false);
+            setTimeout(() => window.location.reload(), 450);
+        } catch (err) {
+            showAdminModalAlert(err.message);
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = origText;
+            }
         }
     }
 

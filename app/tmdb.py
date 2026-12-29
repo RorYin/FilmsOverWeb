@@ -220,6 +220,60 @@ def resolve_language_name(code: Optional[str], spoken_languages: list) -> str:
             return sp.get("english_name") or sp.get("name") or code_clean.capitalize()
     return LANGUAGE_MAP.get(code_clean, code_clean.capitalize())
 
+
+async def fetch_movie_images(tmdb_id: int, api_key: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Fetch all available posters (vertical) and backdrops (16:9 hero) for a TMDB movie ID.
+    Omits language filter so TMDB returns textless, original-language, and English artwork.
+    """
+    if not api_key or not tmdb_id:
+        return {"posters": [], "backdrops": []}
+
+    headers = {"Accept": "application/json"}
+    params = {"api_key": api_key}
+
+    def _normalize_list(raw_items: list, preview_size: str, full_size: str, limit: int = 60) -> List[Dict[str, Any]]:
+        seen = set()
+        items: List[Dict[str, Any]] = []
+        for entry in raw_items or []:
+            fp = entry.get("file_path")
+            if not fp or fp in seen:
+                continue
+            seen.add(fp)
+            iso = (entry.get("iso_639_1") or "").strip().lower()
+            lang_label = LANGUAGE_MAP.get(iso, iso.upper()) if iso else "Textless"
+            w = int(entry.get("width") or 0)
+            h = int(entry.get("height") or 0)
+            items.append({
+                "file_path": fp,
+                "preview_url": f"{TMDB_IMAGE_BASE}/{preview_size}{fp}",
+                "url": f"{TMDB_IMAGE_BASE}/{full_size}{fp}",
+                "iso_639_1": iso,
+                "lang": lang_label,
+                "width": w,
+                "height": h,
+                "resolution": f"{w}x{h}" if w and h else "",
+                "vote_average": round(float(entry.get("vote_average") or 0.0), 1),
+                "vote_count": int(entry.get("vote_count") or 0),
+            })
+            if len(items) >= limit:
+                break
+        return items
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        try:
+            resp = await client.get(f"{TMDB_BASE_URL}/movie/{tmdb_id}/images", params=params, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json() or {}
+                return {
+                    "posters": _normalize_list(data.get("posters", []), "w342", "w500", limit=60),
+                    "backdrops": _normalize_list(data.get("backdrops", []), "w780", "original", limit=60),
+                }
+        except Exception as e:
+            print(f"[TMDB] Images fetch error for ID {tmdb_id}: {e}")
+
+    return {"posters": [], "backdrops": []}
+
 def build_movie_metadata_from_tmdb_details(
     details: Dict[str, Any],
     fallback_title: str = "",
