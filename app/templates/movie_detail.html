@@ -56,7 +56,7 @@
                     </div>
                     <div class="min-w-0">
                         <div class="text-sm font-black text-white flex flex-wrap items-center gap-2">
-                            <span>PIN Verified &bull; 48-Hour Guest Pass Active</span>
+                            <span>PIN Verified &bull; 72-Hour Guest Pass Active</span>
                             <span class="bg-emerald-500/20 text-emerald-300 text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border border-emerald-500/30">Unlocked</span>
                         </div>
                         <p class="text-xs text-slate-300 mt-0.5">This browser is authorized for lossless Google Drive streaming of this movie.</p>
@@ -76,9 +76,9 @@
                     <div class="min-w-0">
                         <div class="text-sm font-black text-white flex flex-wrap items-center gap-2">
                             <span>Private Shared Screening</span>
-                            <span class="bg-amber-500/20 text-amber-300 text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border border-amber-500/30">48h PIN Required</span>
+                            <span class="bg-amber-500/20 text-amber-300 text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-full border border-amber-500/30">72h PIN Required</span>
                         </div>
-                        <p class="text-xs text-slate-300 mt-0.5">Enter the 4-digit PIN shared by the SuperAdmin to unlock 48-hour lossless streaming on this browser.</p>
+                        <p class="text-xs text-slate-300 mt-0.5">Enter the 4-digit PIN shared by the SuperAdmin to unlock 72-hour lossless streaming on this browser.</p>
                     </div>
                 </div>
                 <button type="button" onclick="openPinModal()" class="w-full sm:w-auto shrink-0 bg-brand-red hover:bg-brand-redHover text-black px-5 py-2.5 rounded-xl font-black text-xs flex items-center justify-center space-x-1.5 shadow-lg shadow-brand-red/20 transition cursor-pointer">
@@ -160,7 +160,7 @@
 
                     {# Share & Drive Buttons (Poster Column) - SuperAdmin Only #}
                     {% if user.role == 'superadmin' and not is_share_page %}
-                    <button type="button" onclick="openSuperAdminShareModal()" class="w-full glass-pill bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Generate 48h single-use PIN share link">
+                    <button type="button" onclick="openSuperAdminShareModal()" class="w-full glass-pill bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 py-2.5 px-4 rounded-xl font-bold text-xs text-center flex items-center justify-center space-x-2 transition shadow-sm cursor-pointer" title="Generate 72h single-use PIN share link">
                         <i data-lucide="share-2" class="w-4 h-4 text-amber-400"></i>
                         <span>Share Movie</span>
                     </button>
@@ -884,7 +884,7 @@
             </div>
             <div class="min-w-0">
                 <h3 class="text-base sm:text-lg font-black text-white">Share Movie with PIN</h3>
-                <p class="text-xs text-slate-400">Generates a single-use 4-digit PIN valid for 48 hours.</p>
+                <p class="text-xs text-slate-400">Generates a single-use 4-digit PIN valid for 72 hours.</p>
             </div>
         </div>
 
@@ -940,7 +940,7 @@
                     <span>Automatic First-Click Activation</span>
                 </div>
                 <p class="leading-relaxed">
-                    When the recipient opens this link, playback automatically unlocks for 48 hours on that browser. As soon as it is opened, the link expires and is removed from the backend database so no one else can use it.
+                    When the recipient opens this link, playback automatically unlocks for 72 hours on that browser. As soon as it is opened, the link expires and is removed from the backend database so no one else can use it.
                 </p>
             </div>
 
@@ -993,7 +993,7 @@
         </button>
 
         <p class="text-[10px] text-slate-500">
-            Note: Once entered, this PIN is redeemed and permanently deleted from the database. Access remains valid on this browser for 48 hours.
+            Note: Once entered, this PIN is redeemed and permanently deleted from the database. Access remains valid on this browser for 72 hours.
         </p>
     </div>
 </div>

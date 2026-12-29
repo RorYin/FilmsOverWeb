@@ -514,7 +514,7 @@ async def browse_movies(
 
 def is_movie_authorized_for_shared_user(movie: Movie, user: User, db: Session) -> bool:
     """
-    Checks if the requested movie belongs to the movie authorized by the shared 48-hour guest pass.
+    Checks if the requested movie belongs to the movie authorized by the shared 72-hour guest pass.
     Allows exact file match, or any other quality version of the same movie (matched by tmdb_id or title+year).
     """
     if not getattr(user, "is_shared", False):
@@ -729,7 +729,7 @@ async def watch_player(
         token_data["share_token"] = getattr(user, "share_token", "")
     user_token = create_access_token(
         token_data,
-        expires_delta=timedelta(hours=48) if getattr(user, "is_shared", False) else None
+        expires_delta=timedelta(hours=72) if getattr(user, "is_shared", False) else None
     )
 
     # Check if movie container or audio needs universal transmuxing
@@ -784,16 +784,16 @@ async def watch_player(
         }
     )
     if is_shared:
-        max_age_48h = 48 * 3600
-        resp.set_cookie(key=f"fow_share_{movie.gdrive_file_id}", value=user_token, max_age=max_age_48h, httponly=True, samesite="lax")
-        resp.set_cookie(key="fow_share_token", value=user_token, max_age=max_age_48h, httponly=True, samesite="lax")
+        max_age_72h = 72 * 3600
+        resp.set_cookie(key=f"fow_share_{movie.gdrive_file_id}", value=user_token, max_age=max_age_72h, httponly=True, samesite="lax")
+        resp.set_cookie(key="fow_share_token", value=user_token, max_age=max_age_72h, httponly=True, samesite="lax")
     return resp
 
 
 # --- SuperAdmin Movie Share & 4-Digit PIN Access ---
 
 def cleanup_expired_share_pins(db: Session):
-    """Purge any share pin entries older than 48 hours."""
+    """Purge any share pin entries older than 72 hours."""
     now = utc_now()
     pins = db.query(MovieSharePin).all()
     changed = False
@@ -844,7 +844,7 @@ async def generate_movie_share(
 ):
     """
     SuperAdmin generates a single-use shareable link with embedded PIN for this movie using only gdrive_file_id.
-    The link stays active until hit by a recipient, which automatically unlocks 48-hour access on their browser,
+    The link stays active until hit by a recipient, which automatically unlocks 72-hour access on their browser,
     and immediately deletes the PIN backend-wide.
     """
     movie = None
@@ -902,9 +902,9 @@ async def view_shared_movie(
     """
     Public entry point for a shared movie link using gdrive_file_id.
     If the URL includes the 4-digit PIN (?pin=...), on first hit it:
-    1. Unlocks lossless streaming on this browser for 48 hours (sets cookies).
+    1. Unlocks lossless streaming on this browser for 72 hours (sets cookies).
     2. Immediately expires and deletes the PIN/link from the backend database.
-    If already unlocked on this browser, renders with an active 48-hour pass.
+    If already unlocked on this browser, renders with an active 72-hour pass.
     If the source file was deleted from Google Drive, shows share_source_missing.html.
     If not in DB and no active cookie, shows share_expired.html.
     """
@@ -977,7 +977,7 @@ async def view_shared_movie(
             }
         )
 
-    # 2. Check if this browser already has a valid 48-hour share cookie for THIS specific movie
+    # 2. Check if this browser already has a valid 72-hour share cookie for THIS specific movie
     cookie_token = (
         request.cookies.get(f"fow_share_{gdrive_id}") or
         request.cookies.get(f"fow_share_{token}") or
@@ -989,7 +989,7 @@ async def view_shared_movie(
         if payload and payload.get("is_shared") and (payload.get("shared_gdrive_file_id") == gdrive_id or payload.get("share_token") == token):
             unlocked_payload = payload
 
-    # If this browser already redeemed the PIN and has an active 48h cookie
+    # If this browser already redeemed the PIN and has an active 72h cookie
     if unlocked_payload:
         shared_user = User(
             id=0,
@@ -1072,7 +1072,7 @@ async def view_shared_movie(
         db.delete(share)
         db.commit()
 
-        # Create 48-hour access token for this browser
+        # Create 72-hour access token for this browser
         share_payload = {
             "sub": f"shared_viewer_{gdrive_id[:10]}",
             "role": "guest",
@@ -1083,8 +1083,8 @@ async def view_shared_movie(
             "movie_title": movie.title,
             "share_token": gdrive_id
         }
-        access_token = create_access_token(share_payload, expires_delta=timedelta(hours=48))
-        max_age_48h = 48 * 3600
+        access_token = create_access_token(share_payload, expires_delta=timedelta(hours=72))
+        max_age_72h = 72 * 3600
 
         shared_user = User(
             id=0,
@@ -1123,11 +1123,11 @@ async def view_shared_movie(
                 "og_data": og_data
             }
         )
-        resp.set_cookie(key=f"fow_share_{gdrive_id}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
-        resp.set_cookie(key=f"fow_share_movie_{movie_id}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
+        resp.set_cookie(key=f"fow_share_{gdrive_id}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
+        resp.set_cookie(key=f"fow_share_movie_{movie_id}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
         if default_playable_target:
-            resp.set_cookie(key=f"fow_share_{default_playable_target}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
-        resp.set_cookie(key="fow_share_token", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
+            resp.set_cookie(key=f"fow_share_{default_playable_target}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
+        resp.set_cookie(key="fow_share_token", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
         return resp
 
     # 5. PIN not in URL (or incorrect): Render locked details page where user can enter PIN manually
@@ -1188,7 +1188,7 @@ async def verify_share_pin(
     Validates the 4-digit PIN for a shared movie using gdrive_file_id.
     Upon first correct entry:
     1. The PIN and share record are immediately EXPIRED & DELETED from database.
-    2. A 48-hour secure authorization cookie is set for this browser.
+    2. A 72-hour secure authorization cookie is set for this browser.
     3. No other device or browser can ever reuse the PIN.
     """
     data = await request.json()
@@ -1239,7 +1239,7 @@ async def verify_share_pin(
             status_code=400,
             content={
                 "success": False,
-                "detail": "This share PIN has expired (48-hour validity limit)."
+                "detail": "This share PIN has expired (72-hour validity limit)."
             }
         )
 
@@ -1254,7 +1254,7 @@ async def verify_share_pin(
     playable_gid = lowest_version["gdrive_file_id"] if lowest_version else movie.gdrive_file_id
     playable_id = lowest_version["id"] if lowest_version else movie_id
 
-    # Create 48-hour browser access token
+    # Create 72-hour browser access token
     share_payload = {
         "sub": f"shared_viewer_{gdrive_id[:10]}",
         "role": "guest",
@@ -1265,22 +1265,22 @@ async def verify_share_pin(
         "movie_title": movie.title,
         "share_token": gdrive_id
     }
-    access_token = create_access_token(share_payload, expires_delta=timedelta(hours=48))
-    max_age_48h = 48 * 3600
+    access_token = create_access_token(share_payload, expires_delta=timedelta(hours=72))
+    max_age_72h = 72 * 3600
 
     resp = JSONResponse({
         "success": True,
-        "message": "PIN verified successfully! 48-hour access enabled on this browser.",
+        "message": "PIN verified successfully! 72-hour access enabled on this browser.",
         "token": access_token,
         "movie_id": playable_id,
         "gdrive_file_id": playable_gid,
         "watch_url": f"/watch/{playable_gid}?share_token={access_token}"
     })
-    resp.set_cookie(key=f"fow_share_{gdrive_id}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
+    resp.set_cookie(key=f"fow_share_{gdrive_id}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
     if playable_gid != gdrive_id:
-        resp.set_cookie(key=f"fow_share_{playable_gid}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
-    resp.set_cookie(key=f"fow_share_movie_{movie_id}", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
-    resp.set_cookie(key="fow_share_token", value=access_token, max_age=max_age_48h, httponly=True, samesite="lax")
+        resp.set_cookie(key=f"fow_share_{playable_gid}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
+    resp.set_cookie(key=f"fow_share_movie_{movie_id}", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
+    resp.set_cookie(key="fow_share_token", value=access_token, max_age=max_age_72h, httponly=True, samesite="lax")
     return resp
 
 

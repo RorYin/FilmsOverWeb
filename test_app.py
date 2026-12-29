@@ -969,11 +969,11 @@ class TestFilmsOverWeb(unittest.TestCase):
         jwt_token = verify_data.get("token")
         self.assertIsNotNone(jwt_token)
 
-        # Verify 48h cookie was set
+        # Verify 72h cookie was set
         cookie_header = verify_resp.headers.get("set-cookie", "")
         self.assertIn(f"fow_share_{token}", cookie_header)
         self.assertIn(f"fow_share_movie_{movie_id}", cookie_header)
-        self.assertIn("Max-Age=172800", cookie_header)  # 48 hours = 172800 seconds
+        self.assertIn("Max-Age=259200", cookie_header)  # 72 hours = 259200 seconds
 
         # 6. CRUCIAL: Verify that the PIN is immediately DELETED from the database
         db = SessionLocal()
@@ -1380,6 +1380,8 @@ class TestFilmsOverWeb(unittest.TestCase):
         open_res = guest_client.get(share_url)
         self.assertEqual(open_res.status_code, 200)
         self.assertIn(b"Unlocked", open_res.content)
+        self.assertIn(b"72-Hour Guest Pass Active", open_res.content)
+        self.assertIn("Max-Age=259200", open_res.headers.get("set-cookie", ""))
 
         # The play button on the share page must link to the lowest quality version (gdrive_share_720p_fid)
         self.assertIn(b"/watch/gdrive_share_720p_fid", open_res.content)
@@ -1497,7 +1499,7 @@ class TestFilmsOverWeb(unittest.TestCase):
         self.assertNotIn("Share Movie", shared_page.text)
         self.assertNotIn("Open raw file in Google Drive", shared_page.text)
         self.assertNotIn("More Like This", shared_page.text)
-        self.assertIn("48-Hour Guest Pass Active", shared_page.text)
+        self.assertIn("72-Hour Guest Pass Active", shared_page.text)
 
     def test_24_admin_movie_fix_tmdb_match_and_manual_override(self):
         """

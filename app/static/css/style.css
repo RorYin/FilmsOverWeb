@@ -245,8 +245,34 @@ main {
 }
 
 .hero-foreground-img.hero-feathered {
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.5) 10%, #000000 24%, #000000 88%, transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.5) 10%, #000000 24%, #000000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(
+        to right,
+        transparent 0%,
+        transparent 7%,
+        rgba(0, 0, 0, 0.12) 15%,
+        rgba(0, 0, 0, 0.45) 25%,
+        rgba(0, 0, 0, 0.85) 36%,
+        #000000 44%,
+        #000000 72%,
+        rgba(0, 0, 0, 0.78) 82%,
+        rgba(0, 0, 0, 0.25) 92%,
+        transparent 97%,
+        transparent 100%
+    );
+    mask-image: linear-gradient(
+        to right,
+        transparent 0%,
+        transparent 7%,
+        rgba(0, 0, 0, 0.12) 15%,
+        rgba(0, 0, 0, 0.45) 25%,
+        rgba(0, 0, 0, 0.85) 36%,
+        #000000 44%,
+        #000000 72%,
+        rgba(0, 0, 0, 0.78) 82%,
+        rgba(0, 0, 0, 0.25) 92%,
+        transparent 97%,
+        transparent 100%
+    );
 }
 
 /* Hero Billboard Gradient Overlays (Netflix / Prime Video OTT Style) */
@@ -255,7 +281,7 @@ main {
     bottom: 0;
     left: 0;
     right: 0;
-    height: 58%;
+    height: 60%;
     background: -webkit-linear-gradient(top, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.52) 48%, #080a0f 100%);
     background: linear-gradient(to bottom, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.52) 48%, #080a0f 100%);
     pointer-events: none;
@@ -267,9 +293,9 @@ main {
     top: 0;
     bottom: 0;
     left: 0;
-    width: 55%;
-    background: -webkit-linear-gradient(left, rgba(8, 10, 15, 0.96) 0%, rgba(8, 10, 15, 0.78) 38%, rgba(8, 10, 15, 0) 100%);
-    background: linear-gradient(to right, rgba(8, 10, 15, 0.96) 0%, rgba(8, 10, 15, 0.78) 38%, rgba(8, 10, 15, 0) 100%);
+    width: 68%;
+    background: -webkit-linear-gradient(left, rgba(8, 10, 15, 0.98) 0%, rgba(8, 10, 15, 0.9) 34%, rgba(8, 10, 15, 0.55) 60%, rgba(8, 10, 15, 0.18) 82%, rgba(8, 10, 15, 0) 100%);
+    background: linear-gradient(to right, rgba(8, 10, 15, 0.98) 0%, rgba(8, 10, 15, 0.9) 34%, rgba(8, 10, 15, 0.55) 60%, rgba(8, 10, 15, 0.18) 82%, rgba(8, 10, 15, 0) 100%);
     pointer-events: none;
     z-index: 2;
 }
@@ -279,9 +305,9 @@ main {
     top: 0;
     bottom: 0;
     right: 0;
-    width: 20%;
-    background: -webkit-linear-gradient(right, rgba(8, 10, 15, 0.85) 0%, rgba(8, 10, 15, 0) 100%);
-    background: linear-gradient(to left, rgba(8, 10, 15, 0.85) 0%, rgba(8, 10, 15, 0) 100%);
+    width: 26%;
+    background: -webkit-linear-gradient(right, #080a0f 0%, rgba(8, 10, 15, 0.65) 42%, rgba(8, 10, 15, 0) 100%);
+    background: linear-gradient(to left, #080a0f 0%, rgba(8, 10, 15, 0.65) 42%, rgba(8, 10, 15, 0) 100%);
     pointer-events: none;
     z-index: 2;
 }
@@ -291,9 +317,9 @@ main {
     top: 0;
     left: 0;
     right: 0;
-    height: 30%;
-    background: -webkit-linear-gradient(bottom, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.55) 100%);
-    background: linear-gradient(to top, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.55) 100%);
+    height: 32%;
+    background: -webkit-linear-gradient(bottom, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.72) 100%);
+    background: linear-gradient(to top, rgba(8, 10, 15, 0) 0%, rgba(8, 10, 15, 0.72) 100%);
     pointer-events: none;
     z-index: 2;
 }

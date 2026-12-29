@@ -90,7 +90,7 @@ def get_current_user_optional(request: Request, db: Session = Depends(get_db)) -
     if not payload:
         return None
 
-    # Handle ephemeral 48h shared viewer access
+    # Handle ephemeral 72h shared viewer access
     if payload.get("is_shared"):
         shared_user = User(
             id=0,
